@@ -82,6 +82,17 @@ input::placeholder,textarea::placeholder{font-weight:500}
 header .shop{font-size:14.5px;font-weight:700}header ul{font-size:15px;font-weight:600}header li.nb{list-style:none;margin-left:-18px;color:var(--hdr-sub,inherit)}header li.cxl{margin-top:4px;padding:6px 10px;border:1px solid var(--hdr-line,rgba(255,255,255,.5));border-radius:8px;list-style:none;margin-left:-18px;background:rgba(0,0,0,.12)}header h1{font-weight:700}
 .tot{font-size:24px;font-weight:800}
 @media print{body *{visibility:hidden}#orderCard,#orderCard *{visibility:visible}#orderCard{position:absolute;left:0;top:0;width:100%;box-shadow:none;border:0}#orderCard .noprint,#orderCard #sendArea,#orderCard .btn{display:none!important}#bar{display:none!important}#orderCard .msg{max-height:none!important;height:auto!important;overflow:visible!important}}
+.miss{outline:3px solid #d93025!important;outline-offset:2px;background:rgba(217,48,37,.06)!important;border-radius:12px;position:relative}
+.miss-tag{display:inline-block;background:#d93025;color:#fff;font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;margin:0 0 8px;animation:missblink 1s ease-in-out 3}
+@keyframes missblink{50%{opacity:.35}}
+input.miss-in,textarea.miss-in{border:2px solid #d93025!important;background:#fff5f4!important}
+.er-ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px}
+.er-box{background:var(--surface,#fff);color:var(--ink,#222);border-radius:14px;max-width:440px;width:100%;max-height:85vh;overflow:auto;padding:20px 18px;box-shadow:0 10px 40px rgba(0,0,0,.35);border-top:6px solid #d93025}
+.er-box h3{margin:0 0 6px;font-size:19px;color:#d93025}
+.er-item{display:block;width:100%;text-align:left;margin:8px 0;padding:11px 12px;font-size:15px;line-height:1.5;border:2px solid #d93025;border-radius:10px;background:#fff5f4;color:#b3261e;font-weight:700;cursor:pointer}
+.er-item small{display:block;color:#5b6661;font-weight:400;font-size:12px;margin-top:2px}
+.er-ok{display:block;width:100%;margin-top:12px;padding:13px;font-size:17px;font-weight:700;border:0;border-radius:10px;background:var(--ai,#24446a);color:#fff;cursor:pointer}
+.warn .er-link{color:#b3261e;text-decoration:underline;cursor:pointer;background:none;border:0;padding:0;font:inherit;text-align:left}
 </style>
 
 <div class="wrap" id="app"><div class="card"><h2>読み込み中</h2></div></div>
@@ -232,6 +243,21 @@ async function findAddress(){
 }
 function updateBar(){const r=calc();$('#bar').hidden=false;$('#barTot').textContent=yen(r.tot);const nt=`${r.items.reduce((a,b)=>a+b.q,0)}点`+(r.rate?`・${Math.round(r.rate*100)}%割引後`:'')+'・税込';$('#barNote').textContent=nt;
   const sl=$('#sumList');if(sl){sl.innerHTML=r.items.length?r.items.map(i=>`<div style="display:flex;justify-content:space-between;gap:8px;color:var(--ink)"><span>${esc(i.m.name)}${Object.values(i.cb.opts).length?'<span class="note">（'+esc(Object.values(i.cb.opts).join('・'))+'）</span>':''}</span><span style="white-space:nowrap">×${i.q}</span></div>`).join(''):'まだ選ばれていません';$('#sumTot2').textContent=yen(r.tot);$('#sumNote2').textContent=nt}}
+function errTarget_(e){const sec=w=>[...document.querySelectorAll('section.card')].find(s=>{const h=s.querySelector('h2');return h&&h.textContent.indexOf(w)>=0});const inp=id=>document.getElementById(id);
+  const map=[[/お名前/,()=>inp('i_name')],[/電話番号/,()=>inp('i_phone')],[/メールアドレス/,()=>inp('i_email')],[/ご住所|お届け先/,()=>inp('i_address')],[/お受け取り/,()=>sec('お受け取り')],[/お支払い/,()=>sec('お支払い方法')],[/備品/,()=>sec('備品')],[/テーブル/,()=>sec('テーブル設置')],[/容器/,()=>sec('容器')],[/お寺/,()=>inp('i_tera')||sec('お寺')],[/影膳/,()=>sec('影膳')],[/金額を入れて/,()=>[...document.querySelectorAll('input[data-fp]')].find(x=>!(+x.value>0))||null],[/数量|以上のご注文|大盛り|点を超える/,()=>{const q=document.querySelector('.qty');return q?(q.closest('section')||q):sec('ご注文内容')}]];
+  for(const [re,fn] of map){if(re.test(e)){try{return fn()||null}catch(_){return null}}}return null}
+function clearMiss_(){document.querySelectorAll('.miss').forEach(x=>x.classList.remove('miss'));document.querySelectorAll('.miss-in').forEach(x=>x.classList.remove('miss-in'));document.querySelectorAll('.miss-tag').forEach(x=>x.remove())}
+function markMiss_(t,e){if(!t)return;if(t.tagName==='INPUT'||t.tagName==='TEXTAREA'){t.classList.add('miss-in');const l=t.closest('label')||t.parentNode;if(l){l.classList.add('miss');if(!l.querySelector('.miss-tag'))l.insertAdjacentHTML('afterbegin','<span class="miss-tag">⚠ 入力してください</span><br>')}const off=()=>{t.classList.remove('miss-in');if(l){l.classList.remove('miss');const g=l.querySelector('.miss-tag');if(g){const br=g.nextSibling;g.remove();if(br&&br.tagName==='BR')br.remove()}}t.removeEventListener('input',off)};t.addEventListener('input',off)}else{t.classList.add('miss');const h=t.querySelector('h2');if(h&&!t.querySelector('.miss-tag'))h.insertAdjacentHTML('afterend','<span class="miss-tag">⚠ ここを選んでください</span>')}}
+function goMiss_(t){if(!t)return;t.scrollIntoView({behavior:'smooth',block:'center'});if(t.tagName==='INPUT'||t.tagName==='TEXTAREA')setTimeout(()=>{try{t.focus({preventScroll:true})}catch(_){}},450)}
+function showErrs(errs,box){clearMiss_();const ts=errs.map(errTarget_);errs.forEach((e,i)=>markMiss_(ts[i],e));
+  box.innerHTML=`<div class="warn"><b>⚠ まだ送れません。入力されていないところが${errs.length}か所あります。</b><br>${errs.map((e,i)=>ts[i]?`・<button type="button" class="er-link" data-er="${i}">${esc(e)}</button>`:'・'+esc(e)).join('<br>')}<br><span class="note">赤い枠のところを入力してから、もう一度ボタンを押してください。</span></div>`;
+  box.querySelectorAll('[data-er]').forEach(b=>b.addEventListener('click',()=>goMiss_(ts[+b.dataset.er])));
+  const old=document.getElementById('erOv');if(old)old.remove();const ov=document.createElement('div');ov.className='er-ov';ov.id='erOv';ov.setAttribute('role','alertdialog');ov.setAttribute('aria-modal','true');
+  ov.innerHTML=`<div class="er-box"><h3>⚠ 入力されていない項目があります</h3><div style="font-size:14px;margin-bottom:6px">次の${errs.length}か所を入力してください。押すとその場所へ移動します。</div>${errs.map((e,i)=>`<button type="button" class="er-item" data-go="${i}">${i+1}. ${esc(e)}${ts[i]?'<small>👉 押すと入力する場所へ移動します</small>':''}</button>`).join('')}<button type="button" class="er-ok" id="erOk">わかりました</button></div>`;
+  document.body.appendChild(ov);const close=()=>ov.remove();
+  ov.querySelector('#erOk').addEventListener('click',()=>{close();goMiss_(ts.find(Boolean)||box)});
+  ov.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{close();goMiss_(ts[+b.dataset.go]||box)}));
+  ov.addEventListener('click',e=>{if(e.target===ov){close();goMiss_(ts.find(Boolean)||box)}})}
 function readInputs(){['name','kana','phone','email','zip','address','note','timeNote'].forEach(k=>{const el=$('#i_'+k);if(el)st[k]=el.value.trim()});save()}
 function message(r){const s=D.shop||{};
   return [`【ご注文】${s.name||''} ${C.name||''}`.trim(),st.ono?`■受付番号：${st.ono}`:'',`■お名前：${st.name}${st.kana?`（${st.kana}）`:''}`,`■電話：${st.phone}`,st.email?`■メール：${st.email}`:'',`■受取：${st.method==='delivery'?'配送':'店頭引取'} ${md(st.date)} ${st.time||'時間おまかせ'}`,st.timeNote?`■時間の備考：${st.timeNote}`:'',
@@ -256,7 +282,7 @@ function confirmView(){
   if(G.daily&&sentToday()>=G.daily)errs.push(`この端末からの本日のご注文は${G.daily}回までです。追加のご注文はお電話（${(D.shop||{}).tel||'お店'}）でお願いいたします。`);
   if(C.minOrder&&r.tot<C.minOrder)errs.push(`${yen(C.minOrder)}（税込）以上のご注文で承ります`);
   const box=$('#confirm');
-  if(errs.length){box.innerHTML=`<div class="warn"><b>まだ送れません。次のところを入れ直してください。</b><br>${errs.map(e=>'・'+esc(e)).join('<br>')}</div>`;box.scrollIntoView({behavior:'smooth',block:'center'});return}
+  if(errs.length){showErrs(errs,box);return}
   saveProfile();const sig=JSON.stringify([st.qty,st.method,st.date,st.time,st.name,st.phone,st.email,st.address,st.note,st.timeNote,st.pay]);if(!st.oid||st.oidSig!==sig){st.ono=makeNo();st.oid=st.ono+'-'+Math.random().toString(36).slice(2,6).toUpperCase();st.oidSig=sig;save()}const text=message(r);const s=D.shop||{};const id=String(s.lineId||'').trim();
   const isPC=!/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
   const oa=id?`https://line.me/R/oaMessage/${encodeURIComponent(id.startsWith('@')?id:'@'+id)}/?`:'';
