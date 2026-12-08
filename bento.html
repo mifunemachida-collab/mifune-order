@@ -313,7 +313,7 @@ function showKeep(){const k=$('#keepArea');if(!k)return;const h=$('#orderCard h2
   $('#printBtn').onclick=()=>window.print()}
 function confirmView(){
   readInputs();const r=calc();const errs=[];
-  if(!r.items.length)errs.push('ご注文の数量を入れてください');if(!st.date)errs.push('お受け取りの日にちが選ばれていません（「お受け取り」の欄で日にちを押してください）');if(!st.name)errs.push('お名前を入れてください');if(!st.phone)errs.push('電話番号を入れてください');else{const pd=toHalf(st.phone).replace(/\D/g,'');if(!/^0\d{9,10}$/.test(pd))errs.push('電話番号は市外局番から10桁か11桁で入れてください（例：090-1234-5678）')}if(!st.address)errs.push(st.method==='delivery'?'お届け先のご住所を入れてください':'ご住所を入れてください');if((D.payMethods||[]).length&&!st.pay)errs.push('お支払い方法を選んでください');
+  if(!r.items.length)errs.push('ご注文の数量を入れてください');if(!st.date)errs.push('お受け取りの日にちが選ばれていません（「お受け取り」の欄で日にちを押してください）');if(!st.name)errs.push('お名前を入れてください');if(!String(st.phone||'').trim())errs.push('電話番号を入れてください');else{const pd=toHalf(st.phone).replace(/\D/g,'');if(!/^0\d{9,10}$/.test(pd))errs.push('電話番号は市外局番から10桁か11桁で入れてください（例：090-1234-5678）')}{const ad=String(st.address||'').replace(/[\s　]/g,'');if(!ad)errs.push(st.method==='delivery'?'お届け先のご住所を入れてください':'ご住所を入れてください');else if(ad.length<6||!/[0-9０-９一二三四五六七八九十]/.test(ad))errs.push('ご住所は番地（丁目・番・号）まで入れてください（例：町田市藤の台1-1-51）')};if((D.payMethods||[]).length&&!st.pay)errs.push('お支払い方法を選んでください');
   {const hp=$('#i_hp');if(hp)hp.value=''}
   if(Date.now()-T0<6000)errs.push('もう一度「内容を確認する」を押してください（押すのが早すぎました）');
   {const bad=D.menu.filter(m=>{const n=mainQty(m);const rice=['oomori','mega'].reduce((t,a)=>t+(+st.qty[m.id+'+'+a]||0),0);return rice>n||(+st.qty[m.id+'+okazu']||0)>n});if(bad.length)errs.push(`大盛り・おかず増の数が、お弁当の数より多くなっています（${bad.map(m=>m.name).join('、')}）`)}
