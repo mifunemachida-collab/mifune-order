@@ -91,6 +91,7 @@ input.miss-in,textarea.miss-in{border:2px solid #d93025!important;background:#ff
 .er-box h3{margin:0 0 6px;font-size:19px;color:#d93025}
 .er-item{display:block;width:100%;text-align:left;margin:8px 0;padding:11px 12px;font-size:15px;line-height:1.5;border:2px solid #d93025;border-radius:10px;background:#fff5f4;color:#b3261e;font-weight:700;cursor:pointer}
 .er-item small{display:block;color:#5b6661;font-weight:400;font-size:12px;margin-top:2px}
+.er-box.done{border-top-color:#1e8e3e;text-align:center}.er-box.done h3{color:#1e8e3e;font-size:21px}.done-no{font-size:26px;font-weight:700;letter-spacing:.06em;font-family:ui-monospace,Menlo,Consolas,monospace;margin:4px 0 10px}.done-tx{font-size:15px;line-height:1.75;text-align:left}
 .er-ok{display:block;width:100%;margin-top:12px;padding:13px;font-size:17px;font-weight:700;border:0;border-radius:10px;background:var(--ai,#24446a);color:#fff;cursor:pointer}
 .warn .er-link{color:#b3261e;text-decoration:underline;cursor:pointer;background:none;border:0;padding:0;font:inherit;text-align:left}
 </style>
@@ -268,6 +269,13 @@ const sentIds=new Set();
 function sendInbox(text){const u=String(D.inbox||'');if(!/^https:\/\/script\.google\.com\//.test(u)||!st.oid||sentIds.has(st.oid))return;sentIds.add(st.oid);
   const body=JSON.stringify({id:st.oid,text,form:C.name||''});let ok=false;try{ok=navigator.sendBeacon(u,new Blob([body],{type:'text/plain;charset=utf-8'}))}catch(e){}
   if(!ok){try{fetch(u,{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain;charset=utf-8'},body}).catch(()=>{})}catch(e){}}}
+/* メール送信完了のポップアップ（パソコン・スマホ共通） */
+function showDone(mail){const old=document.getElementById('doneOv');if(old)old.remove();const sh=D.shop||{};
+  const ov=document.createElement('div');ov.className='er-ov';ov.id='doneOv';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');
+  ov.innerHTML=`<div class="er-box done"><h3>✅ ご注文を送信しました</h3><div style="font-size:14px">受付番号</div><div class="done-no">${esc(st.ono||'')}</div><div class="done-tx">お店から <b>${esc(mail)}</b> あてに「ご注文内容の控え」のメールが自動で届きます。<br>お店で内容を確認したあと、<b>「受付完了」のご連絡</b>をお送りして、ご注文が確定します（迷惑メールフォルダもご確認ください）。<br><span style="color:var(--shu);font-weight:700">${D.confirmPhrase?esc(D.confirmPhrase)+'に':'しばらくたっても'}連絡がないときは、お手数ですが${sh.tel?`お電話（${esc(sh.tel)}${sh.telHours?'・'+esc(sh.telHours):''}）`:'お電話'}でお店までご連絡ください。</span></div><button type="button" class="er-ok" id="doneOk">閉じる</button></div>`;
+  document.body.appendChild(ov);const prev=document.body.style.overflow;document.body.style.overflow='hidden';
+  const close=()=>{ov.remove();document.body.style.overflow=prev;const a=$('#sendArea');if(a)a.scrollIntoView({behavior:'smooth',block:'center'})};
+  $('#doneOk').onclick=close;ov.addEventListener('click',e=>{if(e.target===ov)close()});setTimeout(()=>{try{$('#doneOk').focus({preventScroll:true})}catch(e){}},50)}
 /* 送信後：お客様用の「ご注文控え」（印刷・スクリーンショット保存） */
 function showKeep(){const k=$('#keepArea');if(!k)return;const h=$('#orderCard h2');if(h)h.textContent='ご注文の控え';
   k.innerHTML=`<div class="info keep"><b>この画面がご注文の控えです。</b>受付番号：<b>${esc(st.ono||'')}</b><br><span class="note">あとで内容を確かめたり、お問い合わせのときにお使いいただけます。スクリーンショットで保存するか、下のボタンで印刷してください。${st.email?'<br>ご注文内容の控えは <b>'+esc(st.email)+'</b> あてにもメールでお届けします。':''}<br>お店で内容を確認したあと、<b>受付完了のご連絡</b>をお送りして、ご注文が確定します。</span>
@@ -315,7 +323,7 @@ function confirmView(){
     const t2=message(calc()).replace('（注文フォームより送信）','（注文フォームよりメールで送信・メールでの連絡希望）');sendInbox(t2);once();
     const mt=s.email?`mailto:${s.email}?subject=${encodeURIComponent(`【ご注文】${C.name||''} ${st.name}様 受付番号${st.ono||''}`)}&body=${encodeURIComponent(t2)}`:'';
     $('#sendArea').innerHTML=`<div class="info"><b>ご注文を送信しました。</b><br>受付番号：<b>${esc(st.ono||'')}</b><br>お店から <b>${esc(v)}</b> あてに、まず「ご注文内容の控え」のメールが自動で届きます。お店で内容を確認したあと、あらためて「受付完了」のメールをお送りします（迷惑メールフォルダもご確認ください）。</div>${mt?`<div class="note" style="margin-top:8px">念のためご自分のメールからも送りたい方は<a href="${esc(mt)}">こちら</a>（メールソフトが開きます）。</div>`:''}`;
-    $('#sendArea').scrollIntoView({behavior:'smooth',block:'center'})};
+    showDone(v)};
   const qb=$('#qrBtn');if(qb)qb.onclick=()=>{const t2=text.replace('（注文フォームより送信）','（パソコンの注文フォームより送信・LINEで連絡）');sendInbox(t2);once();
     const short=`【ご注文】${C.name||''}\n受付番号：${st.ono||''}\n${st.name}様\n（注文フォームで送った注文です。詳しい内容はお店に届いています）`;
     const box2=$('#qrBox');try{box2.innerHTML=`<div style="display:inline-block;background:#fff;padding:8px;border-radius:10px;margin-top:10px">${window.mifuneQrSvg(oa+encodeURIComponent(short),240)}</div><div class="note">スマホのカメラで読み取り、開いたLINEで<b>「送信」</b>を押してください。LINEで送っていただくと、受付完了のご連絡をLINEでお届けできます。</div>`}catch(e){box2.innerHTML='<div class="warn">QRコードを表示できませんでした。①のメールか、お電話でご注文ください。</div>'}
