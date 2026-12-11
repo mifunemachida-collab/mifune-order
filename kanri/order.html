@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#8c1d18">
+<title>ご注文</title>
+<link rel="stylesheet" href="style.css">
+<style>
+body{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+header{background:var(--main);color:#fff;padding:14px 16px;position:sticky;top:0;z-index:10}
+header h1{margin:0;font-size:20px}
+header p{margin:2px 0 0;font-size:13px;opacity:.9}
+.cats{position:sticky;top:62px;z-index:9;background:var(--bg);padding:10px 16px}
+main{max-width:640px;margin:0 auto;padding:0 16px}
+.item{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px}
+.item .nm{flex:1}.item .nm b{display:block}.item .nm span{color:var(--main);font-weight:700}
+.cat-h{margin:16px 0 8px;font-size:15px;color:var(--sub)}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:20}
+.bar .in{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:12px}
+.done{text-align:center;padding:30px 10px;margin-top:16px}.done .ic{font-size:56px}
+</style>
+</head>
+<body>
+<div class="demo-bar" id="demoBar" style="display:none">お試しモード（実際の注文にはなりません）</div>
+<header><h1 class="brand" id="shop">　</h1><p id="sub"></p></header>
+<div class="cats"><div class="chips" id="cats"></div></div>
+<main id="main"><p class="muted" style="text-align:center">読み込み中…</p></main>
+<div class="bar" id="bar" style="display:none"><div class="in"><div class="grow"><div class="muted" id="bCnt"></div><b style="font-size:22px" id="bTot"></b></div><button class="btn main" style="min-height:50px;padding:0 24px" id="go">注文内容を確認</button></div></div>
+
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script src="common.js"></script>
+<script>
+var TABLE = new URLSearchParams(location.search).get('table') || '';
+var INFO, CART = {};
+if (DEMO) $('#demoBar').style.display = 'block';
+$('#sub').textContent = TABLE ? TABLE + '番卓　モバイルオーダー' : 'テイクアウト ご注文';
+api('publicInfo').then(function (d) {
+  INFO = d; $('#shop').textContent = d.settings.shopName; document.title = d.settings.shopName + ' ご注文';
+  if (d.settings.onlineOrder !== '1') { $('#main').innerHTML = '<div class="card done"><div class="ic">🙇</div><p>ただいまネット注文を休止しています。<br>' + (TABLE ? 'スタッフにお声がけください。' : 'お電話でご注文ください。') + '</p></div>'; return; }
+  drawMenu();
+}).catch(function (e) { $('#main').innerHTML = '<div class="card">' + esc(e.message) + '</div>'; });
+
+function cats() { var c = []; INFO.products.forEach(function (p) { if (c.indexOf(p.category) < 0) c.push(p.category); }); return c; }
+function drawMenu() {
+  var cs = cats();
+  $('#cats').innerHTML = cs.map(function (c, i) { return '<button class="chip' + (i === 0 ? ' on' : '') + '" data-c="' + i + '">' + esc(c) + '</button>'; }).join('');
+  $$('#cats .chip').forEach(function (b) { b.onclick = function () { $$('#cats .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); var el = document.getElementById('cat' + b.dataset.c); window.scrollTo({ top: el.offsetTop - 120, behavior: 'smooth' }); }; });
+  $('#main').innerHTML = cs.map(function (c, i) {
+    return '<h3 class="cat-h" id="cat' + i + '">' + esc(c) + '</h3>' + INFO.products.filter(function (p) { return p.category === c; }).map(function (p) {
+      return '<div class="item"><div class="nm"><b>' + esc(p.name) + '</b><span>' + yen(p.price) + '</span> <small class="muted">税込</small></div><div class="qty"><button data-m="' + p.id + '">−</button><span id="q' + p.id + '">' + (CART[p.id] || 0) + '</span><button data-p="' + p.id + '">＋</button></div></div>';
+    }).join('');
+  }).join('');
+  $$('[data-p]').forEach(function (b) { b.onclick = function () { CART[b.dataset.p] = (CART[b.dataset.p] || 0) + 1; upd(b.dataset.p); }; });
+  $$('[data-m]').forEach(function (b) { b.onclick = function () { CART[b.dataset.m] = Math.max(0, (CART[b.dataset.m] || 0) - 1); upd(b.dataset.m); }; });
+  updBar();
+}
+function upd(id) { $('#q' + id).textContent = CART[id] || 0; updBar(); }
+function lines() { return INFO.products.filter(function (p) { return CART[p.id] > 0; }).map(function (p) { return { id: p.id, name: p.name, price: Number(p.price), qty: CART[p.id] }; }); }
+function updBar() {
+  var ls = lines(), tot = ls.reduce(function (a, l) { return a + l.price * l.qty; }, 0), n = ls.reduce(function (a, l) { return a + l.qty; }, 0);
+  $('#bar').style.display = n ? 'block' : 'none'; $('#bCnt').textContent = n + '点'; $('#bTot').textContent = yen(tot);
+}
+function pickupTimes(date) {
+  var s = INFO.settings, out = [], start = toMin_(s.openTime);
+  if (date === INFO.today) { var n = toMin_(nowLocal().time) + (Number(s.takeoutLeadMinutes) || 60); start = Math.max(start, Math.ceil(n / 15) * 15); }
+  for (var m = start; m <= toMin_(s.closeTime) - 15; m += 15) out.push(toTime_(m));
+  return out;
+}
+$('#go').onclick = function () {
+  var ls = lines(), tot = ls.reduce(function (a, l) { return a + l.price * l.qty; }, 0);
+  var days = []; for (var i = 0; i <= 14; i++) { var d = addDays_(INFO.today, i); if (!isClosed_(INFO.settings, d)) days.push(d); }
+  var bg = document.createElement('div'); bg.className = 'modal-bg';
+  bg.innerHTML = '<div class="modal"><h3>ご注文内容</h3>' + ls.map(function (l) { return '<div class="row" style="padding:6px 0;border-bottom:1px dashed var(--line)"><span class="grow">' + esc(l.name) + ' ×' + l.qty + '</span><b>' + yen(l.price * l.qty) + '</b></div>'; }).join('') +
+    '<div class="row" style="font-size:20px;margin-top:8px"><span class="grow">合計（税込）</span><b style="color:var(--main)">' + yen(tot) + '</b></div>' +
+    (TABLE ? '<label>お名前（任意）</label><input id="oName">' :
+      '<div class="grid2"><div><label>受取日 *</label><select id="oDate">' + days.map(function (d) { return '<option value="' + d + '">' + fmtDate(d) + '</option>'; }).join('') + '</select></div><div><label>受取時間 *</label><select id="oTime"></select></div></div>' +
+      '<label>お名前 *</label><input id="oName" autocomplete="name"><label>電話番号 *</label><input id="oPhone" type="tel" autocomplete="tel">') +
+    '<label>ご要望</label><textarea id="oNote" placeholder="' + (TABLE ? 'わさび抜きなど' : 'わさび抜き・お箸の数など') + '"></textarea>' +
+    '<div class="row" style="margin-top:14px"><button class="btn grow" id="back">戻る</button><button class="btn main grow" style="min-height:52px" id="send">注文する</button></div></div>';
+  document.body.appendChild(bg);
+  bg.onclick = function (e) { if (e.target === bg) bg.remove(); };
+  $('#back', bg).onclick = function () { bg.remove(); };
+  function fillTimes() { var ts = pickupTimes($('#oDate').value); $('#oTime').innerHTML = ts.length ? ts.map(function (t) { return '<option>' + t + '</option>'; }).join('') : '<option value="">本日の受付は終了</option>'; }
+  if (!TABLE) { $('#oDate').onchange = fillTimes; fillTimes(); }
+  $('#send', bg).onclick = function () {
+    var data = { items: ls.map(function (l) { return { id: l.id, qty: l.qty }; }), table: TABLE, name: $('#oName').value, note: $('#oNote').value };
+    if (!TABLE) {
+      data.phone = $('#oPhone').value; data.pickupDate = $('#oDate').value; data.pickupTime = $('#oTime').value;
+      if (!data.name.trim() || !data.phone.trim() || !data.pickupTime) return toast('受取時間・お名前・電話番号を入力してください', true);
+    }
+    var b = this; b.disabled = true; b.textContent = '送信中…';
+    api('publicOrder', { data: data }).then(function (r) {
+      bg.remove(); CART = {}; $('#bar').style.display = 'none'; $('#cats').innerHTML = ''; window.scrollTo(0, 0);
+      $('#main').innerHTML = '<div class="card done"><div class="ic">✅</div><h2>ご注文を受け付けました</h2><p style="font-size:18px"><b>' + yen(r.total) + '</b></p>' +
+        (TABLE ? '<p>できあがりまで少々お待ちください。<br>お会計はお帰りの際にお願いします。</p>' : '<p>' + fmtDate(data.pickupDate) + ' ' + esc(data.pickupTime) + ' にお受け取りください。<br>お支払いは受け取り時にお願いします。</p><p class="muted">お店から確認のご連絡をする場合があります。</p>') +
+        '<button class="btn block" onclick="location.reload()">続けて注文する</button></div>';
+    }).catch(function (e) { toast(e.message, true); b.disabled = false; b.textContent = '注文する'; });
+  };
+};
+</script>
+</body>
+</html>

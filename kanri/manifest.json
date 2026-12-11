@@ -1,0 +1,9 @@
+{
+  "name": "美舟 店舗管理",
+  "short_name": "美舟管理",
+  "start_url": "index.html",
+  "display": "standalone",
+  "background_color": "#f6f3ee",
+  "theme_color": "#8c1d18",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
