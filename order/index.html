@@ -12,10 +12,20 @@ header{text-align:center;padding:18px 0 6px}header .sub{letter-spacing:.35em;fon
 header h1{margin:4px 0;font-size:28px}header p{color:var(--mute);font-size:13px;margin:2px 0}
 h2{font-size:16px;border-left:4px solid var(--red);padding-left:8px;margin:24px 0 10px}
 .cat{font-weight:bold;color:var(--gold);margin:16px 0 6px}
-.item{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:6px 0}
+.item{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:6px 0}
+.item .row{display:flex;align-items:center;gap:10px}
 .item .nm{flex:1}.item .pr{color:var(--mute);font-size:13px;white-space:nowrap}
 .qty{display:flex;align-items:center;gap:8px}.qty button{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:18px;cursor:pointer}
 .qty b{min-width:1.6em;text-align:center}
+.opts{margin:8px 0 2px 2px;border-top:1px dashed var(--line);padding-top:8px}
+.opts label{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:14px;cursor:pointer}
+.opts input{width:20px;height:20px;flex:none}
+.opts .op{margin-left:auto;color:var(--mute);font-size:13px;white-space:nowrap}
+.opts .free{color:#06a94d;font-weight:bold}
+.tbl{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;margin:8px 0;font-size:16px;cursor:pointer}
+.tbl small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+.selbox{background:#fdf6e9;border:1px solid var(--gold);border-radius:10px;padding:12px 14px;margin:10px 0}
+.selbox b{font-size:17px}.selbox button{float:right;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer}
 label{display:block;margin:12px 0 4px;font-size:14px}label .req{color:var(--red);font-size:12px}
 input,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;font-size:16px;background:#fff}
 .note{font-size:12px;color:var(--mute)}
@@ -38,16 +48,27 @@ footer{text-align:center;color:var(--mute);font-size:12px;margin-top:28px;line-h
   <p>配達エリア：藤の台ショッピングセンターから車で20分以内</p>
 </header>
 
-<h2>商品を選んでください</h2>
-<div id="menu"><div class="msg">商品を読み込んでいます…</div></div>
+<div id="step1">
+  <h2>お客様名を選んでください</h2>
+  <div id="tables"><div class="msg">読み込んでいます…</div></div>
+  <p class="note" style="text-align:center;margin-top:14px">
+    <a href="#" id="notable">お名前が無い方はこちら（通常のご注文）</a>
+  </p>
+</div>
 
-<h2>お客様情報</h2>
-<label>お名前 <span class="req">必須</span><input id="name" autocomplete="name" placeholder="例：山田 太郎"></label>
-<label>電話番号 <span class="req">必須</span><input id="phone" type="tel" autocomplete="tel" placeholder="例：090-0000-0000"></label>
-<label>受取希望日時 <span class="req">必須</span><input id="when" type="datetime-local"></label>
-<label>備考（ご住所など）<textarea id="note" rows="3" placeholder="配達先の住所、ご要望など"></textarea></label>
-<p class="note">送信後、お店から確認のご連絡をする場合があります。金額はお店の商品マスタで再計算されます。</p>
-<div id="result"></div>
+<div id="step2" style="display:none">
+  <div id="selbox"></div>
+  <h2>商品を選んでください</h2>
+  <div id="menu"><div class="msg">商品を読み込んでいます…</div></div>
+
+  <h2>お客様情報</h2>
+  <label>お名前 <span class="req">必須</span><input id="name" autocomplete="name" placeholder="例：山田 太郎"></label>
+  <label>電話番号 <span class="req">必須</span><input id="phone" type="tel" autocomplete="tel" placeholder="例：090-0000-0000"></label>
+  <label>受取希望日時 <span class="req">必須</span><input id="when" type="datetime-local"></label>
+  <label>備考（ご住所など）<textarea id="note" rows="3" placeholder="配達先の住所、ご要望など"></textarea></label>
+  <p class="note">送信後、お店から確認のご連絡をする場合があります。金額はお店側で再計算されます。</p>
+  <div id="result"></div>
+</div>
 <footer>ご注文はLINEからでもウェブからでも同じフォームで受け付けます。<br>お電話・FAX：042-725-3296（平日9:00〜13:00）</footer>
 </div>
 
@@ -63,12 +84,14 @@ var GAS_URL = 'https://script.google.com/macros/s/AKfycbzbGCPX9dlPZ_F6Qt3iL6LJWw
 var qs = new URLSearchParams(location.search);
 var SRC = (qs.get('src') || 'web').toLowerCase() === 'line' ? 'line' : 'web';
 var MOCK = qs.get('mock') === '1';
-var products = [], cart = {}; // id -> qty
+var FIXED_TABLE = qs.get('t') || ''; // 専用リンク/QR用 ?t=<tableId>
+var tables = [], table = null; // table: {id,name,grp} または null（通常注文）
+var products = [], cart = {}; // id -> {qty, opts:{オプション名:true}}
 
 function yen(n){return Number(n||0).toLocaleString('ja-JP') + '円';}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 
-/* POSの calc() と同じ税計算（税込/税別・税率ごと） */
+/* POSの calc() と同じ税計算（税込/税別・税率ごと）。priceはオプション込み単価 */
 function calcTotal(items){
   var b = {};
   items.forEach(function(i){
@@ -83,9 +106,44 @@ function calcTotal(items){
   });
   return total;
 }
+function unitPrice(p){
+  var c = cart[p.id], v = +p.price || 0;
+  (p.opts || []).forEach(function(o){ if(c && c.opts[o.name]) v += +o.price || 0; });
+  return v;
+}
 function cartItems(){
-  return products.filter(function(p){return cart[p.id] > 0;})
-    .map(function(p){return {id:p.id, name:p.name, price:+p.price||0, tax:p.tax==='ex'?'ex':'in', rate:+p.rate||0, qty:cart[p.id]};});
+  return products.filter(function(p){return cart[p.id] && cart[p.id].qty > 0;})
+    .map(function(p){
+      var opts = (p.opts || []).filter(function(o){return cart[p.id].opts[o.name];})
+        .map(function(o){return o.name;});
+      return {id:p.id, name:p.name, price:unitPrice(p), tax:p.tax==='ex'?'ex':'in',
+        rate:+p.rate||0, qty:cart[p.id].qty, opts:opts};
+    });
+}
+function renderTables(){
+  var el = document.getElementById('tables');
+  if(!tables.length){
+    el.innerHTML = '<div class="msg">専用メニューのお客様はまだ登録がありません。<br>下の「通常のご注文」からお進みください。</div>';
+    return;
+  }
+  el.innerHTML = tables.map(function(t){
+    return '<button type="button" class="tbl" data-t="' + esc(t.id) + '">' + esc(t.name) +
+      (t.grp ? '<small>' + esc(t.grp) + '</small>' : '') + '</button>';
+  }).join('');
+}
+function renderSel(){
+  var el = document.getElementById('selbox');
+  if(table){
+    el.innerHTML = '<div class="selbox"><b>' + esc(table.name) + ' 様</b> の専用メニューです' +
+      (FIXED_TABLE ? '' : '<button type="button" id="changeTbl">選び直す</button>') + '</div>';
+    var b = document.getElementById('changeTbl');
+    if(b) b.onclick = backToTables;
+  } else {
+    el.innerHTML = '<div class="selbox">通常のご注文です' +
+      (FIXED_TABLE ? '' : '<button type="button" id="changeTbl">お客様名を選ぶ</button>') + '</div>';
+    var b2 = document.getElementById('changeTbl');
+    if(b2) b2.onclick = backToTables;
+  }
 }
 function render(){
   var menu = document.getElementById('menu');
@@ -100,12 +158,21 @@ function render(){
     });
     menu.innerHTML = cats.map(function(c){
       return '<div class="cat">' + esc(c) + '</div>' + byCat[c].map(function(p){
-        var q = cart[p.id] || 0;
-        return '<div class="item"><div class="nm">' + esc(p.name) + '</div>' +
+        var q = cart[p.id] ? cart[p.id].qty : 0;
+        var optsHtml = (p.opts && p.opts.length) ?
+          '<div class="opts">' + p.opts.map(function(o){
+            var on = cart[p.id] && cart[p.id].opts[o.name];
+            return '<label><input type="checkbox" data-opt="' + esc(o.name) + '" data-id="' + esc(p.id) + '"' +
+              (on ? ' checked' : '') + '>' + esc(o.name) +
+              '<span class="op' + (+o.price ? '' : ' free') + '">' +
+              (+o.price ? '+' + yen(o.price) : '無料') + '</span></label>';
+          }).join('') + '</div>' : '';
+        return '<div class="item"><div class="row"><div class="nm">' + esc(p.name) + '</div>' +
           '<div class="pr">' + yen(p.price) + (p.tax==='ex'?' 税別':' 税込') + '</div>' +
           '<div class="qty"><button type="button" data-d="-1" data-id="' + esc(p.id) + '" aria-label="減らす">−</button>' +
           '<b>' + q + '</b>' +
-          '<button type="button" data-d="1" data-id="' + esc(p.id) + '" aria-label="増やす">＋</button></div></div>';
+          '<button type="button" data-d="1" data-id="' + esc(p.id) + '" aria-label="増やす">＋</button></div></div>' +
+          optsHtml + '</div>';
       }).join('');
     }).join('');
   }
@@ -117,15 +184,45 @@ function render(){
 document.getElementById('menu').addEventListener('click', function(e){
   var b = e.target.closest('button[data-id]'); if(!b) return;
   var id = b.dataset.id;
-  cart[id] = Math.max(0, Math.min(99, (cart[id]||0) + (+b.dataset.d)));
+  if(!cart[id]) cart[id] = {qty:0, opts:{}};
+  cart[id].qty = Math.max(0, Math.min(99, cart[id].qty + (+b.dataset.d)));
   render();
+});
+document.getElementById('menu').addEventListener('change', function(e){
+  var c = e.target.closest('input[data-opt]'); if(!c) return;
+  var id = c.dataset.id;
+  if(!cart[id]) cart[id] = {qty:0, opts:{}};
+  if(c.checked){ cart[id].opts[c.dataset.opt] = true; if(!cart[id].qty) cart[id].qty = 1; }
+  else delete cart[id].opts[c.dataset.opt];
+  render();
+});
+document.getElementById('tables').addEventListener('click', function(e){
+  var b = e.target.closest('button[data-t]'); if(!b) return;
+  var t = tables.filter(function(x){return String(x.id) === b.dataset.t;})[0];
+  if(t) chooseTable(t);
+});
+document.getElementById('notable').addEventListener('click', function(e){
+  e.preventDefault(); chooseTable(null);
 });
 
 function api(payload){
   if(MOCK){
     return new Promise(function(res){
       setTimeout(function(){
-        if(payload.action === 'products'){
+        if(payload.action === 'tables'){
+          res({ok:true, tables:[
+            {id:'mock-t1', name:'テスト顧客A様', grp:'出前'},
+            {id:'mock-t2', name:'テスト顧客B様', grp:'出前'}
+          ]});
+        } else if(payload.action === 'products' && payload.tableId){
+          res({ok:true,
+            table:{id:payload.tableId, name:payload.tableId==='mock-t2'?'テスト顧客B様':'テスト顧客A様', grp:'出前'},
+            products:[
+              {id:'mock1', name:'テスト弁当', price:650, tax:'in', rate:8, cat:'テスト',
+               opts:[{name:'ごはん大盛り', price:0},{name:'おかず増し', price:100}]},
+              {id:'mock2', name:'テスト寿し', price:500, tax:'ex', rate:10, cat:'テスト', opts:[]}
+            ]});
+        } else if(payload.action === 'products'){
           res({ok:true, products:[
             {id:'mock1', name:'テスト商品A', price:1000, tax:'in', rate:8, cat:'テスト'},
             {id:'mock2', name:'テスト商品B', price:500, tax:'ex', rate:10, cat:'テスト'}
@@ -142,9 +239,35 @@ function api(payload){
     .then(function(r){return r.json();});
 }
 
+function showStep2(){
+  document.getElementById('step1').style.display = 'none';
+  document.getElementById('step2').style.display = '';
+  renderSel();
+}
+function backToTables(){
+  cart = {}; products = []; table = null;
+  document.getElementById('step2').style.display = 'none';
+  document.getElementById('step1').style.display = '';
+  document.getElementById('total').textContent = yen(0);
+  document.getElementById('taxnote').textContent = '';
+  document.getElementById('send').disabled = true;
+}
+function chooseTable(t){
+  table = t; cart = {}; products = [];
+  showStep2();
+  document.getElementById('menu').innerHTML = '<div class="msg">商品を読み込んでいます…</div>';
+  if(t) document.getElementById('name').value = t.name.replace(/様$/, '');
+  loadProducts();
+}
 function loadProducts(){
-  api({action:'products'}).then(function(d){
+  var payload = {action:'products'};
+  if(table) payload.tableId = table.id;
+  else if(FIXED_TABLE) payload.tableId = FIXED_TABLE;
+  api(payload).then(function(d){
     if(!d.ok) throw new Error(d.error || '商品を取得できませんでした');
+    if(d.table){ table = d.table; renderSel();
+      if(!document.getElementById('name').value)
+        document.getElementById('name').value = table.name.replace(/様$/, ''); }
     products = (d.products || []).filter(function(p){return p && p.id && p.name;});
     render();
   }).catch(function(e){
@@ -152,20 +275,34 @@ function loadProducts(){
       '<div class="msg err">商品を読み込めませんでした。<br>お手数ですが、お電話・FAX（042-725-3296）でご注文ください。<br><small>' + esc(e.message) + '</small></div>';
   });
 }
+function loadTables(){
+  api({action:'tables'}).then(function(d){
+    if(!d.ok) throw new Error(d.error || 'お客様一覧を取得できませんでした');
+    tables = d.tables || [];
+    renderTables();
+  }).catch(function(e){
+    document.getElementById('tables').innerHTML =
+      '<div class="msg err">読み込めませんでした。下の「通常のご注文」からお進みください。<br><small>' + esc(e.message) + '</small></div>';
+  });
+}
 
 function buildPayload(){
-  return {
+  var p = {
     action: 'order',
     src: SRC,
     name: document.getElementById('name').value.trim(),
     phone: document.getElementById('phone').value.trim(),
     when: document.getElementById('when').value,
     note: document.getElementById('note').value.trim(),
-    items: cartItems().map(function(i){return {id:i.id, qty:i.qty};})
+    items: cartItems().map(function(i){return {id:i.id, qty:i.qty, opts:i.opts};})
   };
+  if(table) p.tableId = table.id;
+  else if(FIXED_TABLE) p.tableId = FIXED_TABLE;
+  return p;
 }
 window.__buildPayload = buildPayload;
 window.__calcTotal = calcTotal;
+window.__chooseTable = chooseTable;
 
 document.getElementById('send').addEventListener('click', function(){
   var p = buildPayload(), result = document.getElementById('result');
@@ -185,7 +322,13 @@ document.getElementById('send').addEventListener('click', function(){
   });
 });
 
-loadProducts();
+if(FIXED_TABLE){
+  // 専用リンク/QR：テーブル固定で直接メニューへ
+  showStep2();
+  loadProducts();
+} else {
+  loadTables();
+}
 </script>
 </body>
 </html>
