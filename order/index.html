@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>魚河岸みふね ご注文フォーム</title>
+<style>
+:root{--red:#b03a2e;--gold:#b8860b;--ink:#2b2b2b;--mute:#777;--line:#e3ddd2;--bg:#faf7f0}
+*{box-sizing:border-box}body{margin:0;font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:640px;margin:0 auto;padding:16px 14px 120px}
+header{text-align:center;padding:18px 0 6px}header .sub{letter-spacing:.35em;font-size:12px;color:var(--gold)}
+header h1{margin:4px 0;font-size:28px}header p{color:var(--mute);font-size:13px;margin:2px 0}
+h2{font-size:16px;border-left:4px solid var(--red);padding-left:8px;margin:24px 0 10px}
+.cat{font-weight:bold;color:var(--gold);margin:16px 0 6px}
+.item{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:6px 0}
+.item .nm{flex:1}.item .pr{color:var(--mute);font-size:13px;white-space:nowrap}
+.qty{display:flex;align-items:center;gap:8px}.qty button{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:18px;cursor:pointer}
+.qty b{min-width:1.6em;text-align:center}
+label{display:block;margin:12px 0 4px;font-size:14px}label .req{color:var(--red);font-size:12px}
+input,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;font-size:16px;background:#fff}
+.note{font-size:12px;color:var(--mute)}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 14px}
+.bar .in{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:12px}
+.total{flex:1;font-size:15px}.total b{font-size:22px;color:var(--red)}
+#send{background:#06c755;color:#fff;border:0;border-radius:10px;padding:14px 26px;font-size:17px;font-weight:bold;cursor:pointer}
+#send:disabled{opacity:.45}
+.msg{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;text-align:center;color:var(--mute)}
+.err{color:var(--red)}
+footer{text-align:center;color:var(--mute);font-size:12px;margin-top:28px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="sub">宅 配 専 門</div>
+  <h1>魚河岸みふね</h1>
+  <p>ご注文フォーム</p>
+  <p>配達エリア：藤の台ショッピングセンターから車で20分以内</p>
+</header>
+
+<h2>商品を選んでください</h2>
+<div id="menu"><div class="msg">商品を読み込んでいます…</div></div>
+
+<h2>お客様情報</h2>
+<label>お名前 <span class="req">必須</span><input id="name" autocomplete="name" placeholder="例：山田 太郎"></label>
+<label>電話番号 <span class="req">必須</span><input id="phone" type="tel" autocomplete="tel" placeholder="例：090-0000-0000"></label>
+<label>受取希望日時 <span class="req">必須</span><input id="when" type="datetime-local"></label>
+<label>備考（ご住所など）<textarea id="note" rows="3" placeholder="配達先の住所、ご要望など"></textarea></label>
+<p class="note">送信後、お店から確認のご連絡をする場合があります。金額はお店の商品マスタで再計算されます。</p>
+<div id="result"></div>
+<footer>ご注文はLINEからでもウェブからでも同じフォームで受け付けます。<br>お電話・FAX：042-725-3296（平日9:00〜13:00）</footer>
+</div>
+
+<div class="bar"><div class="in">
+  <div class="total">合計 <b id="total">0円</b><div class="note" id="taxnote"></div></div>
+  <button id="send" disabled>注文する</button>
+</div></div>
+
+<script>
+/* ===== 設定：デプロイ後にGASウェブアプリURL（全員アクセス）をここへ ===== */
+var GAS_URL = 'https://script.google.com/macros/s/AKfycbzbGCPX9dlPZ_F6Qt3iL6LJWwWWvD2TKkSHrJdH-jDhG_8Yf2a-n9cT7ydtHF6a7nDR8A/exec'; // 例: 'https://script.google.com/macros/s/XXXX/exec'
+
+var qs = new URLSearchParams(location.search);
+var SRC = (qs.get('src') || 'web').toLowerCase() === 'line' ? 'line' : 'web';
+var MOCK = qs.get('mock') === '1';
+var products = [], cart = {}; // id -> qty
+
+function yen(n){return Number(n||0).toLocaleString('ja-JP') + '円';}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+
+/* POSの calc() と同じ税計算（税込/税別・税率ごと） */
+function calcTotal(items){
+  var b = {};
+  items.forEach(function(i){
+    var r = +i.rate || 0, v = (+i.price||0) * (+i.qty||0);
+    if(!b[r]) b[r] = {inc:0, ex:0};
+    if(i.tax === 'in') b[r].inc += v; else b[r].ex += v;
+  });
+  var total = 0;
+  Object.keys(b).forEach(function(r){
+    var x = b[r];
+    total += x.inc + x.ex + Math.floor(x.ex * (+r) / 100);
+  });
+  return total;
+}
+function cartItems(){
+  return products.filter(function(p){return cart[p.id] > 0;})
+    .map(function(p){return {id:p.id, name:p.name, price:+p.price||0, tax:p.tax==='ex'?'ex':'in', rate:+p.rate||0, qty:cart[p.id]};});
+}
+function render(){
+  var menu = document.getElementById('menu');
+  if(!products.length){
+    menu.innerHTML = '<div class="msg">現在、注文できる商品がありません。<br>お電話・FAX（042-725-3296）でご注文ください。</div>';
+  } else {
+    var cats = [], byCat = {};
+    products.forEach(function(p){
+      var c = p.cat || '商品';
+      if(!byCat[c]){byCat[c] = []; cats.push(c);}
+      byCat[c].push(p);
+    });
+    menu.innerHTML = cats.map(function(c){
+      return '<div class="cat">' + esc(c) + '</div>' + byCat[c].map(function(p){
+        var q = cart[p.id] || 0;
+        return '<div class="item"><div class="nm">' + esc(p.name) + '</div>' +
+          '<div class="pr">' + yen(p.price) + (p.tax==='ex'?' 税別':' 税込') + '</div>' +
+          '<div class="qty"><button type="button" data-d="-1" data-id="' + esc(p.id) + '" aria-label="減らす">−</button>' +
+          '<b>' + q + '</b>' +
+          '<button type="button" data-d="1" data-id="' + esc(p.id) + '" aria-label="増やす">＋</button></div></div>';
+      }).join('');
+    }).join('');
+  }
+  var items = cartItems();
+  document.getElementById('total').textContent = yen(calcTotal(items));
+  document.getElementById('taxnote').textContent = items.length ? items.reduce(function(a,i){return a+i.qty;},0) + '点' : '';
+  document.getElementById('send').disabled = !items.length;
+}
+document.getElementById('menu').addEventListener('click', function(e){
+  var b = e.target.closest('button[data-id]'); if(!b) return;
+  var id = b.dataset.id;
+  cart[id] = Math.max(0, Math.min(99, (cart[id]||0) + (+b.dataset.d)));
+  render();
+});
+
+function api(payload){
+  if(MOCK){
+    return new Promise(function(res){
+      setTimeout(function(){
+        if(payload.action === 'products'){
+          res({ok:true, products:[
+            {id:'mock1', name:'テスト商品A', price:1000, tax:'in', rate:8, cat:'テスト'},
+            {id:'mock2', name:'テスト商品B', price:500, tax:'ex', rate:10, cat:'テスト'}
+          ]});
+        } else {
+          window.__lastPayload = payload;
+          res({ok:true, orderId:'mock-order', total:calcTotal(cartItems())});
+        }
+      }, 150);
+    });
+  }
+  if(!GAS_URL) return Promise.reject(new Error('注文先が未設定です'));
+  return fetch(GAS_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(payload)})
+    .then(function(r){return r.json();});
+}
+
+function loadProducts(){
+  api({action:'products'}).then(function(d){
+    if(!d.ok) throw new Error(d.error || '商品を取得できませんでした');
+    products = (d.products || []).filter(function(p){return p && p.id && p.name;});
+    render();
+  }).catch(function(e){
+    document.getElementById('menu').innerHTML =
+      '<div class="msg err">商品を読み込めませんでした。<br>お手数ですが、お電話・FAX（042-725-3296）でご注文ください。<br><small>' + esc(e.message) + '</small></div>';
+  });
+}
+
+function buildPayload(){
+  return {
+    action: 'order',
+    src: SRC,
+    name: document.getElementById('name').value.trim(),
+    phone: document.getElementById('phone').value.trim(),
+    when: document.getElementById('when').value,
+    note: document.getElementById('note').value.trim(),
+    items: cartItems().map(function(i){return {id:i.id, qty:i.qty};})
+  };
+}
+window.__buildPayload = buildPayload;
+window.__calcTotal = calcTotal;
+
+document.getElementById('send').addEventListener('click', function(){
+  var p = buildPayload(), result = document.getElementById('result');
+  if(!p.items.length){result.innerHTML = '<p class="err">商品を選んでください。</p>'; return;}
+  if(!p.name){result.innerHTML = '<p class="err">お名前を入力してください。</p>'; return;}
+  if(!/^[0-9+\-() ]{9,}$/.test(p.phone)){result.innerHTML = '<p class="err">電話番号を入力してください。</p>'; return;}
+  if(!p.when){result.innerHTML = '<p class="err">受取希望日時を選んでください。</p>'; return;}
+  var btn = this; btn.disabled = true; btn.textContent = '送信中…';
+  api(p).then(function(d){
+    if(!d.ok) throw new Error(d.error || '送信できませんでした');
+    result.innerHTML = '<div class="msg">ご注文を受け付けました。ありがとうございます。<br>合計 ' + yen(d.total) + '（お店で確認後、ご連絡する場合があります）</div>';
+    cart = {}; render(); btn.textContent = '注文する';
+    result.scrollIntoView({behavior:'smooth'});
+  }).catch(function(e){
+    result.innerHTML = '<p class="err">送信できませんでした（' + esc(e.message) + '）。お電話・FAX（042-725-3296）でご注文ください。</p>';
+    btn.disabled = false; btn.textContent = '注文する';
+  });
+});
+
+loadProducts();
+</script>
+</body>
+</html>
