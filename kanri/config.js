@@ -1,5 +1,3 @@
-/* スプレッドシートと連携するときは、Apps Script の「ウェブアプリURL」をここに貼り付けてください。
- * 空のままだと「お試しモード」（この端末の中だけにデータを保存）で動きます。 */
 window.RESPO_CONFIG = {
-  API_URL: ''
+  API_URL: 'https://script.google.com/macros/s/AKfycbzRgzxCKYZ2l76j_W5A5EewJ-e_1HvT4zmiMC2C-AT2iHmcROiqJJ60atfzJ6JCII7TnA/exec'
 };
