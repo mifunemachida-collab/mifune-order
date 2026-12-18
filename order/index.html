@@ -128,7 +128,8 @@ function renderTables(){
     return;
   }
   var q=(document.getElementById('tsearch').value||'').trim();
-  var list=q?tables.filter(function(t){return t.name.indexOf(q)>=0;}):tables;
+  if(!q){el.innerHTML='<div class="msg">上にお名前を入れると、候補が出てきます。</div>';return;}
+  var list=tables.filter(function(t){return t.name.indexOf(q)>=0;});
   if(!list.length){el.innerHTML='<div class="msg">見つかりません。お名前を確認してください。</div>';return;}
   el.innerHTML = list.map(function(t){
     return '<button type="button" class="tbl" data-t="' + esc(t.id) + '">' + esc(t.name) +
