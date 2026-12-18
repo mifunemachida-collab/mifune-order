@@ -284,10 +284,15 @@ function loadProducts(){
 }
 document.getElementById('tsearch').addEventListener('input',renderTables);
 function loadTables(){
+  try{var c=JSON.parse(localStorage.getItem('mifune-tables')||'null');
+   if(c&&c.length){tables=c;renderTables();
+    var saved=localStorage.getItem('mifune-table');var st=saved&&tables.filter(function(x){return String(x.id)===saved;})[0];
+    if(st&&!FIXED_TABLE)chooseTable(st);}}catch(e){}
   api({action:'tables'}).then(function(d){
     if(!d.ok) throw new Error(d.error || 'お客様一覧を取得できませんでした');
     tables = d.tables || [];
-    renderTables();
+    try{localStorage.setItem('mifune-tables',JSON.stringify(tables))}catch(e){}
+    if(document.getElementById('step1').style.display!=='none')renderTables();
     try{var saved=localStorage.getItem('mifune-table');var st=saved&&tables.filter(function(x){return String(x.id)===saved;})[0];if(st&&!FIXED_TABLE)chooseTable(st);}catch(e){}
   }).catch(function(e){
     document.getElementById('tables').innerHTML =
