@@ -146,10 +146,7 @@ function renderSel(){
     var b = document.getElementById('changeTbl');
     if(b) b.onclick = backToTables;
   } else {
-    el.innerHTML = '<div class="selbox">新規のお客様向けメニューです' +
-      (FIXED_TABLE ? '' : '<button type="button" id="changeTbl">お客様名を選ぶ</button>') + '</div>';
-    var b2 = document.getElementById('changeTbl');
-    if(b2) b2.onclick = backToTables;
+    el.innerHTML = '<div class="selbox">新規のお客様向けメニューです</div>';
   }
 }
 function render(){
