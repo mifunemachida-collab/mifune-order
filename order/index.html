@@ -146,7 +146,7 @@ function renderSel(){
     var b = document.getElementById('changeTbl');
     if(b) b.onclick = backToTables;
   } else {
-    el.innerHTML = '<div class="selbox">通常のご注文です' +
+    el.innerHTML = '<div class="selbox">新規のお客様向けメニューです' +
       (FIXED_TABLE ? '' : '<button type="button" id="changeTbl">お客様名を選ぶ</button>') + '</div>';
     var b2 = document.getElementById('changeTbl');
     if(b2) b2.onclick = backToTables;
@@ -284,6 +284,7 @@ function loadProducts(){
     try{localStorage.setItem(ck,JSON.stringify(products))}catch(e){}
     render();
   }).catch(function(e){
+    if(products.length) return;
     document.getElementById('menu').innerHTML =
       '<div class="msg err">商品を読み込めませんでした。<br>お手数ですが、お電話・FAX（042-725-3296）でご注文ください。<br><small>' + esc(e.message) + '</small></div>';
   });
@@ -347,6 +348,7 @@ if(FIXED_TABLE){
   showStep2();
   loadProducts();
 } else {
+  if(!localStorage.getItem('mifune-table')) chooseTable(null);
   loadTables();
 }
 </script>
