@@ -50,7 +50,7 @@ footer{text-align:center;color:var(--mute);font-size:12px;margin-top:28px;line-h
 
 <div id="step1">
   <h2>お客様名を選んでください</h2>
-  <input id="tsearch" placeholder="お名前で検索（例：まちだ）" style="width:100%;padding:14px;font-size:17px;border:2px solid #ccc;border-radius:12px;margin-bottom:12px;box-sizing:border-box">
+  <input id="tsearch" placeholder="お名前の一部を入れてください（漢字・かなOK）" style="width:100%;padding:14px;font-size:17px;border:2px solid #ccc;border-radius:12px;margin-bottom:12px;box-sizing:border-box">
   <div id="tables"><div class="msg">読み込んでいます…</div></div>
   <p class="note" style="text-align:center;margin-top:14px">
     <a href="#" id="notable">お名前が無い方はこちら（通常のご注文）</a>
@@ -121,6 +121,7 @@ function cartItems(){
         rate:+p.rate||0, qty:cart[p.id].qty, opts:opts};
     });
 }
+function normName(s){return String(s||'').replace(/[\s　]/g,'').replace(/[ァ-ヶ]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0x60);}).toLowerCase();}
 function renderTables(){
   var el = document.getElementById('tables');
   if(!tables.length){
@@ -129,7 +130,8 @@ function renderTables(){
   }
   var q=(document.getElementById('tsearch').value||'').trim();
   if(!q){el.innerHTML='<div class="msg">上にお名前を入れると、候補が出てきます。</div>';return;}
-  var list=tables.filter(function(t){return t.name.indexOf(q)>=0;});
+  var nq=normName(q);
+  var list=tables.filter(function(t){return normName(t.name).indexOf(nq)>=0;});
   if(!list.length){el.innerHTML='<div class="msg">見つかりません。お名前を確認してください。</div>';return;}
   el.innerHTML = list.map(function(t){
     return '<button type="button" class="tbl" data-t="' + esc(t.id) + '">' + esc(t.name) +
