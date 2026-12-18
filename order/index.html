@@ -244,6 +244,7 @@ function api(payload){
   if(!GAS_URL) return Promise.reject(new Error('注文先が未設定です'));
   var once=function(){return fetch(GAS_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(payload)})
     .then(function(r){return r.json();});};
+  if(payload.action==='order') return once();
   return once().catch(function(){return new Promise(function(res){setTimeout(res,1200);}).then(once);});
 }
 
