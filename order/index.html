@@ -272,12 +272,16 @@ function loadProducts(){
   var payload = {action:'products'};
   if(table) payload.tableId = table.id;
   else if(FIXED_TABLE) payload.tableId = FIXED_TABLE;
+  var ck='mifune-products-'+(payload.tableId||'default');
+  try{var c=JSON.parse(localStorage.getItem(ck)||'null');
+   if(c&&c.length){products=c;render();}}catch(e){}
   api(payload).then(function(d){
     if(!d.ok) throw new Error(d.error || '商品を取得できませんでした');
     if(d.table){ table = d.table; renderSel();
       if(!document.getElementById('name').value)
         document.getElementById('name').value = table.name.replace(/様$/, ''); }
     products = (d.products || []).filter(function(p){return p && p.id && p.name;});
+    try{localStorage.setItem(ck,JSON.stringify(products))}catch(e){}
     render();
   }).catch(function(e){
     document.getElementById('menu').innerHTML =
