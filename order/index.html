@@ -50,6 +50,7 @@ footer{text-align:center;color:var(--mute);font-size:12px;margin-top:28px;line-h
 
 <div id="step1">
   <h2>お客様名を選んでください</h2>
+  <input id="tsearch" placeholder="お名前で検索（例：まちだ）" style="width:100%;padding:14px;font-size:17px;border:2px solid #ccc;border-radius:12px;margin-bottom:12px;box-sizing:border-box">
   <div id="tables"><div class="msg">読み込んでいます…</div></div>
   <p class="note" style="text-align:center;margin-top:14px">
     <a href="#" id="notable">お名前が無い方はこちら（通常のご注文）</a>
@@ -126,7 +127,10 @@ function renderTables(){
     el.innerHTML = '<div class="msg">専用メニューのお客様はまだ登録がありません。<br>下の「通常のご注文」からお進みください。</div>';
     return;
   }
-  el.innerHTML = tables.map(function(t){
+  var q=(document.getElementById('tsearch').value||'').trim();
+  var list=q?tables.filter(function(t){return t.name.indexOf(q)>=0;}):tables;
+  if(!list.length){el.innerHTML='<div class="msg">見つかりません。お名前を確認してください。</div>';return;}
+  el.innerHTML = list.map(function(t){
     return '<button type="button" class="tbl" data-t="' + esc(t.id) + '">' + esc(t.name) +
       (t.grp ? '<small>' + esc(t.grp) + '</small>' : '') + '</button>';
   }).join('');
@@ -199,7 +203,7 @@ document.getElementById('menu').addEventListener('change', function(e){
 document.getElementById('tables').addEventListener('click', function(e){
   var b = e.target.closest('button[data-t]'); if(!b) return;
   var t = tables.filter(function(x){return String(x.id) === b.dataset.t;})[0];
-  if(t) chooseTable(t);
+  if(t){try{localStorage.setItem('mifune-table',t.id)}catch(e){} chooseTable(t);}
 });
 document.getElementById('notable').addEventListener('click', function(e){
   e.preventDefault(); chooseTable(null);
@@ -275,11 +279,13 @@ function loadProducts(){
       '<div class="msg err">商品を読み込めませんでした。<br>お手数ですが、お電話・FAX（042-725-3296）でご注文ください。<br><small>' + esc(e.message) + '</small></div>';
   });
 }
+document.getElementById('tsearch').addEventListener('input',renderTables);
 function loadTables(){
   api({action:'tables'}).then(function(d){
     if(!d.ok) throw new Error(d.error || 'お客様一覧を取得できませんでした');
     tables = d.tables || [];
     renderTables();
+    try{var saved=localStorage.getItem('mifune-table');var st=saved&&tables.filter(function(x){return String(x.id)===saved;})[0];if(st&&!FIXED_TABLE)chooseTable(st);}catch(e){}
   }).catch(function(e){
     document.getElementById('tables').innerHTML =
       '<div class="msg err">読み込めませんでした。下の「通常のご注文」からお進みください。<br><small>' + esc(e.message) + '</small></div>';
