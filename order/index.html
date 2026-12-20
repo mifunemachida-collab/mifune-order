@@ -418,7 +418,7 @@ document.addEventListener('pointerdown', function(){ unlockApproveSound(); prime
 document.addEventListener('touchend', function(){ unlockApproveSound(); primeApproveVoice(); }, {passive:true});
 document.addEventListener('keydown', unlockApproveSound);
 function playApprovedSound(kind){
-  var rejected = kind === 'rejected';
+  var rejected = kind === 'rejected' || kind === 'poscancel' || kind === 'pospartial';
   try{ if(navigator.vibrate) navigator.vibrate(rejected ? [220, 80, 220] : [120, 60, 120]); }catch(e){}
   /* 承認は明るいチャイム、承認されなかった時は下がる音（どちらも2音・1回だけ） */
   try{
@@ -447,7 +447,10 @@ function playApprovedSound(kind){
   try{
     if(window.speechSynthesis && window.SpeechSynthesisUtterance){
       var speak = function(){
-        var u = new SpeechSynthesisUtterance(rejected ? '調理完了のため承認されませんでした' : 'キャンセルが承認されました');
+        var u = new SpeechSynthesisUtterance(
+          kind === 'poscancel' ? 'お店で注文がキャンセルされました' :
+          kind === 'pospartial' ? 'お店で一部キャンセルされました' :
+          rejected ? '調理完了のため承認されませんでした' : 'キャンセルが承認されました');
         u.lang = 'ja-JP'; u.rate = 0.95; u.pitch = rejected ? 0.9 : 1.1; u.volume = 1;
         try{
           var voices = window.speechSynthesis.getVoices() || [];
@@ -476,18 +479,27 @@ function showNextApprovedPopup(){
   overlay.className = 'approveOverlay';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-  var rejected = n.kind === 'rejected';
-  overlay.setAttribute('aria-label', rejected ? '調理完了のため承認されませんでした' : 'キャンセルが承認されました');
+  var rejected = n.kind === 'rejected' || n.kind === 'poscancel' || n.kind === 'pospartial';
+  overlay.setAttribute('aria-label',
+    n.kind === 'poscancel' ? 'お店で注文がキャンセルされました' :
+    n.kind === 'pospartial' ? 'お店で一部キャンセルされました' :
+    rejected ? '調理完了のため承認されませんでした' : 'キャンセルが承認されました');
   var box = document.createElement('div');
   box.className = 'approvePop' + (rejected ? ' rejected' : '');
   var content = document.createElement('div');
   content.innerHTML = '<div class="aicon">' + (rejected ? '!' : '✓') + '</div>' +
-    (rejected
+    (n.kind === 'poscancel'
+      ? '<h3>お店で注文が<br>キャンセルされました</h3>'
+      : n.kind === 'pospartial'
+      ? '<h3>お店で一部<br>キャンセルされました</h3>'
+      : rejected
       ? '<h3>調理完了のため<br>承認されませんでした</h3>'
       : '<h3>キャンセルが<br>承認されました</h3>' +
         '<div>お店がキャンセルを承認しました。</div>') +
     (items ? '<div class="aitems">' + items + '</div>' : '') +
-    (n.decidedAt ? '<p class="atime">' + (rejected ? 'お店からの回答時間 ' : '承認時間 ') + esc(fmtDateTime(n.decidedAt)) + '</p>' : '');
+    (n.decidedAt ? '<p class="atime">' +
+      (n.kind === 'poscancel' || n.kind === 'pospartial' ? 'キャンセル時間 ' :
+       rejected ? 'お店からの回答時間 ' : '承認時間 ') + esc(fmtDateTime(n.decidedAt)) + '</p>' : '');
   var btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'approvePopBtn';
@@ -514,6 +526,23 @@ function queueApprovedPopup(req){
 function queueRejectedPopup(req){
   approvePopupQueue.push({kind:'rejected', items: req.items || [], decidedAt: req.decidedAt || ''});
   showNextApprovedPopup();
+}
+/* POS側でキャンセルされた場合も、客側にポップアップ＋音で知らせる */
+function queuePosCancelPopup(kind, items, at){
+  approvePopupQueue.push({kind:kind, items: items || [], decidedAt: at || ''});
+  showNextApprovedPopup();
+}
+/* 商品の差分：aにあってbに無い分（数量差）を返す */
+function diffItems(a, b){
+  var bQty = {};
+  (b || []).forEach(function(i){ bQty[itemKey(i)] = (bQty[itemKey(i)] || 0) + (+i.qty || 0); });
+  var out = [];
+  (a || []).forEach(function(i){
+    var k = itemKey(i), left = (+i.qty || 0) - (bQty[k] || 0);
+    if(left > 0){ out.push({name:i.name, opts:i.opts || [], qty:left, price:+i.price || 0}); bQty[k] = 0; }
+    else bQty[k] = (bQty[k] || 0) - (+i.qty || 0);
+  });
+  return out;
 }
 /* POS側で取消・会計・商品削除されたら、客側の履歴も自動で変わる。
    10秒ごと＋画面に戻ったときに、お店へ現在の状態を取りに行く。 */
@@ -574,7 +603,11 @@ function syncHistoryStatus(){
       hist2.forEach(function(h){
         if(String(h.orderId) !== String(r.orderId)) return;
         if((h.batch || '') !== (r.batch || '')) return;
-        var before = JSON.stringify([h.status, h.changed, h.currentItems, h.currentTotal, h.cancelRequests]);
+        var before = JSON.stringify([h.status, h.changed, h.currentItems, h.currentTotal, h.cancelRequests,
+          h.posCancelNotifiedAt, h.posPartialNotifiedSig]);
+        var prevOrderStatus = h.status || 'open';
+        var prevLiveItems = (h.changed && Array.isArray(h.currentItems)) ? h.currentItems : h.items;
+        var approvedNowItems = [];
         if(!r.found || r.deleted || r.st === 'cancelled'){
           h.status = 'cancelled';
           if(r.cancelledAt) h.cancelledAt = r.cancelledAt;
@@ -622,8 +655,10 @@ function syncHistoryStatus(){
                    前の画面で承認済みになっていた場合でも、最近の承認なら知らせる。
                    24時間より前の古い承認は、開くたびに出ないよう静かに印だけ付ける。 */
                 local.approvedNotifiedAt = new Date().toISOString();
-                if(prevStatus !== 'approved' || decidedRecently(local.decidedAt))
+                if(prevStatus !== 'approved' || decidedRecently(local.decidedAt)){
                   decisionNotices.push({kind:'approved', req:local});
+                  approvedNowItems = approvedNowItems.concat(local.items || []);
+                }
               }
               if(local.status === 'rejected' && !local.rejectedNotifiedAt){
                 local.rejectedNotifiedAt = new Date().toISOString();
@@ -642,8 +677,10 @@ function syncHistoryStatus(){
                 status:sr.status || 'pending', decidedAt:sr.decidedAt || '', batch:sr.batch || ''};
               if(newReq.status === 'approved'){
                 newReq.approvedNotifiedAt = new Date().toISOString();
-                if(decidedRecently(newReq.decidedAt))
+                if(decidedRecently(newReq.decidedAt)){
                   decisionNotices.push({kind:'approved', req:newReq});
+                  approvedNowItems = approvedNowItems.concat(newReq.items || []);
+                }
               }
               if(newReq.status === 'rejected'){
                 newReq.rejectedNotifiedAt = new Date().toISOString();
@@ -655,7 +692,42 @@ function syncHistoryStatus(){
             }
           });
         }
-        if(JSON.stringify([h.status, h.changed, h.currentItems, h.currentTotal, h.cancelRequests]) !== before) changed = true;
+        /* POS側でキャンセルされた場合も、客側にポップアップ＋音で知らせる（1回だけ）。
+           客のキャンセル依頼が承認されて消えた分は、承認の知らせと重ねない。 */
+        if(h.status === 'cancelled' && !h.posCancelNotifiedAt){
+          h.posCancelNotifiedAt = new Date().toISOString();
+          var fromApproval = (h.cancelRequests || []).some(function(r){
+            return r.status === 'approved' && r.decidedAt && h.cancelledAt &&
+              String(r.decidedAt) === String(h.cancelledAt);
+          });
+          var approvedThisSync = decisionNotices.some(function(n){
+            return n.kind === 'approved' && (h.cancelRequests || []).indexOf(n.req) >= 0;
+          });
+          if(!fromApproval && !approvedThisSync &&
+             (prevOrderStatus !== 'cancelled' ||
+              (h.cancelledAt && decidedRecently(h.cancelledAt))))
+            decisionNotices.push({kind:'poscancel',
+              req:{items:(prevLiveItems && prevLiveItems.length) ? prevLiveItems : h.items,
+                   decidedAt:h.cancelledAt || h.posCancelNotifiedAt}});
+        } else if(h.status !== 'cancelled' && h.changed && Array.isArray(h.currentItems)){
+          /* POS側で商品が一部消えた場合。承認で消えた分は除く */
+          var removedNow = diffItems(diffItems(prevLiveItems, h.currentItems), approvedNowItems);
+          var allApprovedItems = [];
+          (h.cancelRequests || []).forEach(function(r){
+            if(r.status === 'approved') allApprovedItems = allApprovedItems.concat(r.items || []);
+          });
+          var removedOrig = diffItems(diffItems(h.items, h.currentItems), allApprovedItems);
+          var recentOrder = h.orderedAt && decidedRecently(h.orderedAt);
+          var partialItems = removedNow.length ? removedNow : (recentOrder ? removedOrig : []);
+          var partialSig = cancelSig(partialItems);
+          if(partialItems.length && (removedNow.length || h.posPartialNotifiedSig !== partialSig)){
+            h.posPartialNotifiedSig = cancelSig(removedOrig.length ? removedOrig : partialItems);
+            decisionNotices.push({kind:'pospartial',
+              req:{items:partialItems, decidedAt:new Date().toISOString()}});
+          }
+        }
+        if(JSON.stringify([h.status, h.changed, h.currentItems, h.currentTotal, h.cancelRequests,
+          h.posCancelNotifiedAt, h.posPartialNotifiedSig]) !== before) changed = true;
       });
     });
     if(!changed && !decisionNotices.length) return;
@@ -670,12 +742,14 @@ function syncHistoryStatus(){
     } else renderHistory();
     /* 承認されたら／承認されなかったら、客側にもポップアップ＋音で知らせる */
     decisionNotices.forEach(function(n){
-      if(n.kind === 'rejected') queueRejectedPopup(n.req);
+      if(n.kind === 'poscancel' || n.kind === 'pospartial')
+        queuePosCancelPopup(n.kind, n.req.items, n.req.decidedAt);
+      else if(n.kind === 'rejected') queueRejectedPopup(n.req);
       else queueApprovedPopup(n.req);
     });
   }).catch(function(){ statusSyncing = false; });
 }
-/* 承認待ちがある間は5秒ごと、それ以外は15秒ごとに自動で取りに行く */
+/* 承認待ちがある間は5秒ごと、それ以外は10秒ごとに自動で取りに行く */
 (function pollHistoryStatus(){
   syncHistoryStatus();
   var pending = false;
@@ -684,7 +758,7 @@ function syncHistoryStatus(){
       return (h.cancelRequests || []).some(function(r){ return !r.status || r.status === 'pending'; });
     });
   }catch(e){}
-  setTimeout(pollHistoryStatus, pending ? 5000 : 15000);
+  setTimeout(pollHistoryStatus, pending ? 5000 : 10000);
 })();
 var lastTapSyncAt = 0;
 document.addEventListener('pointerdown', function(){
