@@ -60,6 +60,9 @@ input,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radiu
 #send{background:#06c755;color:#fff;border:0;border-radius:10px;padding:14px 26px;font-size:17px;font-weight:bold;cursor:pointer}
 #send:disabled{opacity:.45}
 .msg{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;text-align:center;color:var(--mute)}
+.summary{background:#fff;border:1px solid var(--gold);border-radius:10px;padding:12px 14px;margin:12px 0;font-size:14px;line-height:1.7}
+.summary .sumtotal{font-size:18px;font-weight:bold;text-align:right}
+.summary .sumtotal b{color:var(--red);font-size:24px}
 .err{color:var(--red)}
 footer{text-align:center;color:var(--mute);font-size:12px;margin-top:28px;line-height:1.7}
 </style>
@@ -87,11 +90,14 @@ footer{text-align:center;color:var(--mute);font-size:12px;margin-top:28px;line-h
   <h2>商品を選んでください</h2>
   <input id="psearch" type="search" placeholder="🔍 商品をさがす">
   <div id="menu"><div class="msg">商品を読み込んでいます…</div></div>
+  <div id="summary"></div>
 
   <h2>お客様情報</h2>
   <label>お名前 <span class="req">必須</span><input id="name" autocomplete="name" placeholder="例：山田 太郎"></label>
+  <label>担当者名<input id="staff" autocomplete="name" placeholder="例：山田"></label>
   <label>電話番号 <span class="req">必須</span><input id="phone" type="tel" autocomplete="tel" placeholder="例：090-0000-0000"></label>
   <label>受取希望日時 <span class="req">必須</span><input id="when" type="datetime-local"></label>
+  <p class="note">担当者名・電話番号・受取希望時間はこの端末に保存され、次回は自動で入ります（日付はご確認ください）。</p>
   <label>備考（ご住所など）<textarea id="note" rows="3" placeholder="配達先の住所、ご要望など"></textarea></label>
   <p class="note">送信後、お店から確認のご連絡をする場合があります。金額はお店側で再計算されます。</p>
   <div id="result"></div>
@@ -116,6 +122,86 @@ var tables = [], table = null; // table: {id,name,grp} または null（通常�
 var products = [], cart = {}; // id -> {lines:[{qty, opts:{オプション名:true}}], draft:{オプション名:true}}
 // 同じ商品でもオプションの組み合わせごとに別の行で数量を持つ（例：普通2つ・大盛り1つ）
 var activeCat = 'すべて', pQuery = '';
+
+/* 担当者名・電話番号・受取希望時間をこの端末に保存し、次回自動で入れる。
+   専用リンク（テーブル）ごとに分けて保存するので、他のお客様の内容は混ざらない。
+   受取日時は、保存した日時が未来ならそのまま、過ぎていたら同じ時刻で
+   今日（時刻が過ぎていれば明日）に置き換える。 */
+function profileKey(){
+  var id = table ? table.id : FIXED_TABLE;
+  return 'mifune-order-profile-' + (id || 'default');
+}
+function saveProfile(){
+  try{
+    var when = document.getElementById('when').value || '';
+    localStorage.setItem(profileKey(), JSON.stringify({
+      staff: document.getElementById('staff').value.trim(),
+      phone: document.getElementById('phone').value.trim(),
+      when: when,
+      time: when.length >= 16 ? when.slice(11, 16) : ''
+    }));
+  }catch(e){}
+}
+function pad2(n){return ('0' + n).slice(-2);}
+function nextWhen(saved){
+  if(!saved) return '';
+  var now = new Date();
+  if(saved.when){
+    var d = new Date(saved.when);
+    if(!isNaN(d) && d > now) return saved.when;
+  }
+  var t = saved.time || (saved.when && saved.when.length >= 16 ? saved.when.slice(11, 16) : '');
+  if(!/^\d{2}:\d{2}$/.test(t)) return '';
+  var cand = new Date(now.getFullYear(), now.getMonth(), now.getDate(),
+    +t.slice(0, 2), +t.slice(3, 5));
+  if(cand <= now) cand.setDate(cand.getDate() + 1);
+  return cand.getFullYear() + '-' + pad2(cand.getMonth() + 1) + '-' + pad2(cand.getDate()) + 'T' + t;
+}
+function restoreProfile(){
+  var saved = null;
+  try{ saved = JSON.parse(localStorage.getItem(profileKey()) || 'null'); }catch(e){}
+  document.getElementById('staff').value = saved && saved.staff ? saved.staff : '';
+  document.getElementById('phone').value = saved && saved.phone ? saved.phone : '';
+  document.getElementById('when').value = nextWhen(saved);
+}
+
+/* 選んだ商品も保存し、開き直したら同じ内容・合計が見えるようにする。
+   注文後は前回の注文内容として残す（同じ注文を二重に送らないよう、カートは空にする）。 */
+function cartKey(){ return profileKey().replace('mifune-order-profile-', 'mifune-order-cart-'); }
+function lastOrderKey(){ return profileKey().replace('mifune-order-profile-', 'mifune-order-last-'); }
+function saveCart(){
+  try{ localStorage.setItem(cartKey(), JSON.stringify(cart)); }catch(e){}
+}
+function restoreCart(){
+  cart = {};
+  try{
+    var saved = JSON.parse(localStorage.getItem(cartKey()) || 'null');
+    if(saved && typeof saved === 'object'){
+      Object.keys(saved).forEach(function(id){
+        var c = saved[id];
+        if(!c || !Array.isArray(c.lines)) return;
+        var lines = c.lines.filter(function(l){return l && +l.qty > 0;})
+          .map(function(l){return {qty: Math.min(99, +l.qty), opts: (l.opts && typeof l.opts === 'object') ? l.opts : {}};});
+        if(lines.length) cart[id] = {lines: lines, draft: (c.draft && typeof c.draft === 'object') ? c.draft : {}};
+      });
+    }
+  }catch(e){}
+  showLastOrder();
+}
+function showLastOrder(){
+  var el = document.getElementById('result');
+  if(!el) return;
+  var last = null;
+  try{ last = JSON.parse(localStorage.getItem(lastOrderKey()) || 'null'); }catch(e){}
+  if(!last || !Array.isArray(last.items) || !last.items.length){ el.innerHTML = ''; return; }
+  el.innerHTML = '<div class="summary"><b>前回のご注文</b>' +
+    (last.when ? '（受取希望 ' + esc(String(last.when).replace('T', ' ')) + '）' : '') + '<br>' +
+    last.items.map(function(i){
+      return '・' + esc(i.name) + (i.opts && i.opts.length ? '（' + esc(i.opts.join('・')) + '）' : '') +
+        ' ×' + i.qty + '　' + yen(i.price * i.qty);
+    }).join('<br>') +
+    '<div class="sumtotal">合計 <b>' + yen(last.total) + '</b></div></div>';
+}
 
 function yen(n){return Number(n||0).toLocaleString('ja-JP') + '円';}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -290,9 +376,20 @@ function render(){
     if(newNav) newNav.scrollTop = navScroll;
   }
   var items = cartItems();
-  document.getElementById('total').textContent = yen(calcTotal(items));
+  var total = calcTotal(items);
+  document.getElementById('total').textContent = yen(total);
   document.getElementById('taxnote').textContent = items.length ? items.reduce(function(a,i){return a+i.qty;},0) + '点' : '';
   document.getElementById('send').disabled = !items.length;
+  /* 選んだ内容と合計を商品の下にも出し、保存して開き直しても同じに見えるようにする */
+  document.getElementById('summary').innerHTML = items.length ?
+    '<div class="summary"><b>選んだ商品</b><br>' +
+    items.map(function(i){
+      return '・' + esc(i.name) + (i.opts.length ? '（' + esc(i.opts.join('・')) + '）' : '') +
+        ' ×' + i.qty + '　' + yen(i.price * i.qty);
+    }).join('<br>') +
+    '<div class="sumtotal">合計 <b>' + yen(total) + '</b></div></div>'
+    : '';
+  saveCart();
 }
 function productById(id){
   return products.filter(function(x){return String(x.id) === String(id);})[0] || null;
@@ -404,6 +501,8 @@ function backToTables(){
 }
 function chooseTable(t){
   table = t; cart = {}; products = []; activeCat = 'すべて'; pQuery = '';
+  restoreProfile();
+  restoreCart();
   document.getElementById('psearch').value = '';
   showStep2();
   document.getElementById('menu').innerHTML = '<div class="msg">商品を読み込んでいます…</div>';
@@ -450,13 +549,17 @@ function loadTables(){
 }
 
 function buildPayload(){
+  var staff = document.getElementById('staff').value.trim();
+  var note = document.getElementById('note').value.trim();
   var p = {
     action: 'order',
     src: SRC,
     name: document.getElementById('name').value.trim(),
+    staff: staff,
     phone: document.getElementById('phone').value.trim(),
     when: document.getElementById('when').value,
-    note: document.getElementById('note').value.trim(),
+    /* 受け口がまだ担当者名を読まなくても届くよう、備考の先頭にも入れる */
+    note: [staff ? '担当：' + staff : '', note].filter(Boolean).join('／'),
     items: cartItems().map(function(i){return {id:i.id, qty:i.qty, opts:i.opts};})
   };
   if(table) p.tableId = table.id;
@@ -474,10 +577,21 @@ document.getElementById('send').addEventListener('click', function(){
   if(!/^[0-9+\-() ]{9,}$/.test(p.phone)){result.innerHTML = '<p class="err">電話番号を入力してください。</p>'; return;}
   if(!p.when){result.innerHTML = '<p class="err">受取希望日時を選んでください。</p>'; return;}
   var btn = this; btn.disabled = true; btn.textContent = '送信中…';
+  var sentItems = cartItems();
   api(p).then(function(d){
     if(!d.ok) throw new Error(d.error || '送信できませんでした');
-    result.innerHTML = '<div class="msg">ご注文を受け付けました。ありがとうございます。<br>合計 ' + yen(d.total) + '（お店で確認後、ご連絡する場合があります）</div>';
+    saveProfile();
+    try{ localStorage.setItem(lastOrderKey(), JSON.stringify({
+      items: sentItems, total: d.total, when: p.when, staff: p.staff, phone: p.phone
+    })); }catch(e){}
     cart = {}; render(); btn.textContent = '注文する';
+    result.innerHTML = '<div class="summary"><b>ご注文を受け付けました。ありがとうございます。</b><br>' +
+      sentItems.map(function(i){
+        return '・' + esc(i.name) + (i.opts.length ? '（' + esc(i.opts.join('・')) + '）' : '') +
+          ' ×' + i.qty + '　' + yen(i.price * i.qty);
+      }).join('<br>') +
+      '<div class="sumtotal">合計 <b>' + yen(d.total) + '</b></div>' +
+      '<p class="note">お店で確認後、ご連絡する場合があります。開き直してもこの内容が見えます。</p></div>';
     result.scrollIntoView({behavior:'smooth'});
   }).catch(function(e){
     result.innerHTML = '<p class="err">送信できませんでした（' + esc(e.message) + '）。お電話・FAX（042-725-3296）でご注文ください。</p>';
@@ -485,9 +599,17 @@ document.getElementById('send').addEventListener('click', function(){
   });
 });
 
+['staff', 'phone', 'when'].forEach(function(id){
+  var el = document.getElementById(id);
+  el.addEventListener('input', saveProfile);
+  el.addEventListener('change', saveProfile);
+});
+
 if(FIXED_TABLE){
   // 専用リンク/QR：テーブル固定で直接メニューへ
   showStep2();
+  restoreProfile();
+  restoreCart();
   loadProducts();
 } else {
   if(!localStorage.getItem('mifune-table')) chooseTable(null);
