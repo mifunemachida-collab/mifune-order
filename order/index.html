@@ -68,11 +68,13 @@ input,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radiu
 .hist{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0;font-size:14px;line-height:1.7}
 .hist summary{cursor:pointer;font-weight:bold;list-style:none}
 .hist summary::-webkit-details-marker{display:none}
-.hist summary .htotal{float:right;color:var(--red);font-size:17px}
+.hist .histhead{font-weight:bold}
+.hist .htotal{float:right;color:var(--red);font-size:17px}
+.hist .canceljump{display:block;width:100%;margin:10px 0 2px;padding:14px;border-radius:8px;border:2px solid var(--red);background:var(--red);color:#fff;font-size:16px;font-weight:bold;cursor:pointer}
 .hist .hwhen{color:var(--mute);font-size:12px;font-weight:normal}
 /* キャンセル依頼：注文履歴から全て／一部を依頼できる */
 .cancelbox{border-top:1px dashed var(--line);margin-top:8px;padding-top:8px}
-.cancelbox .cttl{font-weight:bold;font-size:13px}
+.cancelbox .cttl{font-weight:bold;font-size:16px;color:var(--red)}
 .cancelbox label{display:flex;align-items:center;gap:6px;margin:4px 0;font-size:14px;cursor:pointer}
 .cancelbox input[type=checkbox]{width:20px;height:20px;flex:none}
 .cancelbox input[type=number]{width:64px;padding:6px;font-size:16px}
@@ -277,17 +279,18 @@ function renderHistory(){
       '<button type="button" class="cpart" data-cancel="partial">選んだ商品のキャンセルを依頼する</button>' +
       '<button type="button" class="call" data-cancel="all">この注文を全てキャンセル依頼する</button>' +
       '<div class="cmsg" data-cmsg></div></div>';
-    return '<details class="hist"' + (idx === 0 ? ' open' : '') + '><summary>' +
+    return '<div class="hist"><div class="histhead">' +
       esc(orderedLabel) + ' <span class="hwhen">受付済み</span><span class="htotal">' + yen(h.total) + '</span>' +
       (whenLabel ? '<div class="hwhen">' + esc(whenLabel) + (h.staff ? '／担当：' + esc(h.staff) : '') + '</div>' : '') +
-      '</summary>' +
+      '</div>' +
+      '<button type="button" class="canceljump" data-canceljump="' + idx + '">キャンセル依頼はこちら（全て／一部）</button>' +
       h.items.map(function(i){
         return '・' + esc(i.name) + (i.opts && i.opts.length ? '（' + esc(i.opts.join('・')) + '）' : '') +
           ' ×' + i.qty + '　' + yen(i.price * i.qty);
       }).join('<br>') +
       '<div class="sumtotal" style="text-align:right;font-weight:bold">合計 <b style="color:var(--red);font-size:20px">' + yen(h.total) + '</b></div>' +
       cancelHtml +
-      '</details>';
+      '</div>';
   }).join('') +
   '<p class="note">履歴はこの端末に保存されています（別の端末では見えません）。直近30件まで表示します。<br>キャンセルは「依頼」です。確定はお店からの連絡でご確認ください。お急ぎの場合はお電話・FAX（042-725-3296）でご連絡ください。</p>';
 }
@@ -296,6 +299,12 @@ function saveHistory(hist){
   try{ localStorage.setItem(historyKey(), JSON.stringify(hist.slice(0, 30))); }catch(e){}
 }
 document.getElementById('history').addEventListener('click', function(e){
+  var jump = e.target.closest('button[data-canceljump]');
+  if(jump){
+    var target = document.querySelector('.cancelbox[data-hist="' + jump.dataset.canceljump + '"]');
+    if(target) target.scrollIntoView({behavior:'smooth', block:'center'});
+    return;
+  }
   var btn = e.target.closest('button[data-cancel]'); if(!btn) return;
   var box = btn.closest('.cancelbox'); if(!box) return;
   var idx = +box.dataset.hist, type = btn.dataset.cancel;
