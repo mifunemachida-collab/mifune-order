@@ -64,7 +64,7 @@ input,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radiu
 .summary .sumtotal{font-size:18px;font-weight:bold;text-align:right}
 .summary .sumtotal b{color:var(--red);font-size:24px}
 .err{color:var(--red)}
-/* 注文履歴：1件ずつカード。キャンセルは開いた1件だけにシンプルに出す */
+/* 注文履歴：生きている商品の横にチェック。チェックした商品だけキャンセル依頼。ボタンは注文ごとに1つ */
 .hist{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0;font-size:15px;line-height:1.6}
 .hist .histhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .hist .hdate{font-weight:bold;font-size:16px}
@@ -75,39 +75,24 @@ input,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radiu
 .hist .hstatus.changed{background:#fff4e0;color:#b26a00}
 .hist.cancelled .hitems,.hist.cancelled .htotal{text-decoration:line-through;color:#999}
 .hist .hwhen{color:var(--mute);font-size:13px;margin:2px 0 6px}
-.hist .hitem{display:flex;gap:8px;padding:2px 0}
+.hist .hitem{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:8px}
 .hist .hitem .hn{flex:1}
 .hist .hitem .hp{white-space:nowrap;color:#555}
-.hist .currentbox{background:#fff8ec;border:1px solid #e6c98a;border-radius:8px;padding:10px 12px;margin:10px 0}
+.hist .hitem label.cchk{display:flex;align-items:center;gap:6px;margin:0;flex:none;cursor:pointer;font-size:13px;font-weight:bold;color:var(--red)}
+.hist .hitem label.cchk input{width:26px;height:26px;margin:0;accent-color:var(--red);cursor:pointer}
+.hist .hitem.checked{background:#fdf0ee}
+.hist .hitem.checked .hn,.hist .hitem.checked .hp{text-decoration:line-through;color:var(--red)}
+.hist .reqtime{display:block;font-size:12px;color:var(--red);font-weight:bold;text-decoration:none}
 .hist .cdone{background:#eef7ee;border:1px solid #bfe3c6;border-radius:8px;padding:10px 12px;font-size:14px;margin:10px 0}
 .hist .cdone.cancelledmsg{background:#fdf0ee;border-color:#efc4be}
-.hist .cancelopen{display:block;width:100%;margin:12px 0 2px;padding:13px;border-radius:10px;border:2px solid var(--red);background:#fff;color:var(--red);font-size:16px;font-weight:bold;cursor:pointer}
-/* キャンセル依頼：全部か一部かを選んでから送るだけ */
-.cancelbox{border:2px solid var(--red);border-radius:12px;margin-top:12px;padding:14px;background:#fffaf8}
-.cancelbox .cttl{font-weight:bold;font-size:18px;color:var(--red);margin-bottom:2px}
-.cancelbox .cq{font-size:15px;margin:10px 0 8px;font-weight:bold}
-.cancelbox .cmodes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.cancelbox .cmode{padding:16px 6px;border-radius:10px;border:2px solid var(--line);background:#fff;color:var(--ink);font-size:16px;font-weight:bold;cursor:pointer;line-height:1.35}
-.cancelbox .cmode small{display:block;font-size:12px;font-weight:normal;color:var(--mute);margin-top:3px}
-.cancelbox .cmode.on{border-color:var(--red);background:var(--red);color:#fff}
-.cancelbox .cmode.on small{color:#ffd9d4}
-.cancelbox .callinfo{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:12px;font-size:15px}
-.cancelbox .crow{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:6px 0}
-.cancelbox .crow .cn{flex:1;font-size:15px;line-height:1.35}
-.cancelbox .crow .cn small{display:block;color:var(--mute);font-size:12px}
-.cancelbox .cstep{display:flex;align-items:center;gap:6px;flex:none}
-.cancelbox .cstep button{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:21px;cursor:pointer;padding:0}
-.cancelbox .cstep button.plus{background:var(--red);border-color:var(--red);color:#fff;font-weight:bold}
-.cancelbox .cstep button:disabled{opacity:.3}
-.cancelbox .cstep b{min-width:2.2em;text-align:center;font-size:17px}
-.cancelbox .cstep b small{display:block;font-size:10px;color:var(--mute);font-weight:normal}
-.cancelbox label{display:block;margin:14px 0 4px;font-size:14px}
-.cancelbox textarea{margin:0}
-.cancelbox .csend{display:block;width:100%;margin:14px 0 6px;padding:16px;border-radius:10px;border:0;background:var(--red);color:#fff;font-size:17px;font-weight:bold;cursor:pointer}
-.cancelbox .csend:disabled{opacity:.4}
-.cancelbox .cclose{display:block;width:100%;padding:11px;border:0;background:none;color:var(--mute);font-size:15px;cursor:pointer;text-decoration:underline}
-.cancelbox .cmsg{font-size:14px}
-.cancelbox .chint{font-size:13px;color:var(--mute);text-align:center;margin:4px 0 0}
+.hist .cancelbar{display:flex;align-items:stretch;gap:10px;margin-top:12px}
+.hist .csend{flex:1;padding:15px 10px;border-radius:10px;border:0;background:var(--red);color:#fff;font-size:16px;font-weight:bold;cursor:pointer}
+.hist .csend:disabled{opacity:.35}
+.hist .ctime{flex:none;display:flex;flex-direction:column;justify-content:center;text-align:center;border:1px solid #efc4be;background:#fffaf8;border-radius:10px;padding:6px 12px;color:var(--red);line-height:1.35}
+.hist .ctime small{font-size:11px;color:var(--mute);font-weight:bold}
+.hist .ctime b{font-size:16px;white-space:nowrap}
+.hist .chint{font-size:13px;color:var(--mute);text-align:center;margin:6px 0 0}
+.hist .cmsg{font-size:14px}
 footer{text-align:center;color:var(--mute);font-size:12px;margin-top:28px;line-height:1.7}
 </style>
 </head>
@@ -265,8 +250,17 @@ function fmtDateTime(s){
     ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
 }
 function showLastOrder(){ renderHistory(); }
-/* キャンセル画面の状態：開いている注文は1件だけ。全部／一部と個数を覚えておく */
-var cancelOpenIdx = -1, cancelMode = '', cancelQtyMap = {}, cancelReasonMap = {};
+/* キャンセル：生きている商品の横のチェックだけが対象。チェック状態を覚えておく */
+var cancelCheckMap = {};
+function fmtTime(s){
+  if(!s) return '';
+  var d = new Date(s);
+  if(isNaN(d)) return '';
+  return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+function itemKey(i){
+  return [i.name, (i.opts || []).join('・'), i.price].join('|');
+}
 function renderHistory(){
   var el = document.getElementById('history');
   if(!el) return;
@@ -283,85 +277,62 @@ function renderHistory(){
       h.changed ? '一部取消・変更済み' : '受付済み';
     var statusCls = status === 'cancelled' ? 'cancelled' : status === 'paid' ? 'paid' : h.changed ? 'changed' : '';
     var canCancel = status !== 'cancelled' && status !== 'paid';
-    var shownItems = (h.changed && Array.isArray(h.currentItems)) ? h.currentItems : h.items;
-    var itemRows = function(items){
-      return items.map(function(i){
-        return '<div class="hitem"><span class="hn">' + esc(i.name) +
-          (i.opts && i.opts.length ? '（' + esc(i.opts.join('・')) + '）' : '') + ' ×' + i.qty +
-          '</span><span class="hp">' + yen(i.price * i.qty) + '</span></div>';
-      }).join('');
-    };
-    /* 送信済みの依頼は短く1行ずつ */
+    /* 生きている商品（お店側で消えた商品は出さない） */
+    var liveItems = (h.changed && Array.isArray(h.currentItems)) ? h.currentItems : h.items;
+    var shownTotal = (h.changed && h.currentTotal != null) ? h.currentTotal : h.total;
     var reqs = Array.isArray(h.cancelRequests) ? h.cancelRequests : [];
-    var reqHtml = reqs.map(function(r){
-      return '<div class="cdone">✓ キャンセル依頼を送りました（' + esc(fmtDateTime(r.at)) + '）<br>' +
-        (r.type === 'all' ? 'この注文を全部' :
-          (r.items || []).map(function(i){
-            return esc(i.name) + (i.opts && i.opts.length ? '（' + esc(i.opts.join('・')) + '）' : '') + ' ×' + i.qty;
-          }).join('、')) +
-        '<br><span class="note">お店の確認で確定します。</span></div>';
+    var lastReq = reqs.length ? reqs[reqs.length - 1] : null;
+    /* 商品ごとに、最後にキャンセル依頼した時刻 */
+    var reqTimeByItem = {};
+    reqs.forEach(function(r){
+      (r.items || []).forEach(function(i){ reqTimeByItem[itemKey(i)] = r.at; });
+    });
+    var checkedCount = 0;
+    var rows = liveItems.map(function(i, ii){
+      var checked = canCancel && !!cancelCheckMap[idx + ':' + ii];
+      if(checked) checkedCount++;
+      var rt = reqTimeByItem[itemKey(i)];
+      return '<div class="hitem' + (checked ? ' checked' : '') + '">' +
+        (canCancel
+          ? '<label class="cchk"><input type="checkbox" data-ccheck="' + ii + '" data-hist="' + idx + '"' +
+            (checked ? ' checked' : '') + '>キャンセル</label>'
+          : '') +
+        '<span class="hn">' + esc(i.name) +
+          (i.opts && i.opts.length ? '（' + esc(i.opts.join('・')) + '）' : '') + ' ×' + i.qty +
+          (rt ? '<span class="reqtime">キャンセル依頼済み ' + esc(fmtDateTime(rt)) + '</span>' : '') +
+        '</span><span class="hp">' + yen(i.price * i.qty) + '</span></div>';
     }).join('');
-    var currentHtml = '';
+    var msgHtml = '';
     if(status === 'cancelled'){
-      currentHtml = '<div class="cdone cancelledmsg"><b>この注文はお店で取り消されました。</b>' +
-        (h.cancelledAt ? '（' + esc(fmtDateTime(h.cancelledAt)) + '）' : '') + '</div>';
-    } else if(h.changed && Array.isArray(h.currentItems)){
-      currentHtml = '<div class="currentbox"><b>いまのお店側の内容</b>' + itemRows(h.currentItems) +
-        '<div style="text-align:right;font-weight:bold;margin-top:4px">現在の合計 <b style="color:var(--red);font-size:20px">' + yen(h.currentTotal) + '</b></div></div>';
+      msgHtml = '<div class="cdone cancelledmsg"><b>この注文はお店で取り消されました。</b>' +
+        (h.cancelledAt ? ' キャンセル時間 ' + esc(fmtDateTime(h.cancelledAt)) : '') + '</div>';
+    } else if(h.changed){
+      msgHtml = '<p class="note">お店側で一部取消・変更されています。上は今生きている商品です。</p>';
     }
-    /* キャンセル画面：開いた注文にだけ、全部／一部を選ぶ形で出す */
-    var cancelHtml = '';
-    if(canCancel && cancelOpenIdx === idx){
-      var partialRows = shownItems.map(function(i, ii){
-        var q = Math.min(i.qty, cancelQtyMap[idx + ':' + ii] || 0);
-        return '<div class="crow"><div class="cn">' + esc(i.name) +
-          (i.opts && i.opts.length ? '（' + esc(i.opts.join('・')) + '）' : '') +
-          '<small>注文 ' + i.qty + '個</small></div>' +
-          '<div class="cstep">' +
-          '<button type="button" data-cstep="-1" data-ii="' + ii + '"' + (q <= 0 ? ' disabled' : '') + ' aria-label="減らす">−</button>' +
-          '<b>' + q + '個<small>キャンセル</small></b>' +
-          '<button type="button" class="plus" data-cstep="1" data-ii="' + ii + '"' + (q >= i.qty ? ' disabled' : '') + ' aria-label="増やす">＋</button>' +
-          '</div></div>';
-      }).join('');
-      var chosen = shownItems.reduce(function(a, i, ii){
-        return a + Math.min(i.qty, cancelQtyMap[idx + ':' + ii] || 0); }, 0);
-      var sendReady = cancelMode === 'all' || (cancelMode === 'partial' && chosen > 0);
-      cancelHtml = '<div class="cancelbox" data-hist="' + idx + '">' +
-        '<div class="cttl">キャンセル依頼</div>' +
-        '<div class="cq">どちらですか？</div>' +
-        '<div class="cmodes">' +
-        '<button type="button" class="cmode' + (cancelMode === 'all' ? ' on' : '') + '" data-cmode="all">全部キャンセル<small>この注文をすべて</small></button>' +
-        '<button type="button" class="cmode' + (cancelMode === 'partial' ? ' on' : '') + '" data-cmode="partial">一部だけ<small>商品と個数を選ぶ</small></button>' +
+    /* キャンセル依頼ボタンは1つだけ。横にキャンセル時間を表示 */
+    var cancelBar = '';
+    if(canCancel){
+      cancelBar = '<div class="cancelbar">' +
+        '<button type="button" class="csend" data-csend data-hist="' + idx + '"' +
+          (checkedCount ? '' : ' disabled') + '>チェックした商品のキャンセルを依頼する</button>' +
+        '<div class="ctime"><small>キャンセル時間</small><b>' +
+          (lastReq ? esc(fmtTime(lastReq.at)) : '—') + '</b></div>' +
         '</div>' +
-        (cancelMode === 'all'
-          ? '<div class="callinfo">この注文を<b>全部</b>キャンセルします。' + itemRows(shownItems) + '</div>'
-          : cancelMode === 'partial'
-          ? '<div class="cq">キャンセルする個数を選んでください</div>' + partialRows
-          : '') +
-        (cancelMode
-          ? '<label>理由（書かなくてもOK）<textarea data-creason rows="2" placeholder="例：予定が変わりました">' +
-            esc(cancelReasonMap[idx] || '') + '</textarea></label>' +
-            '<button type="button" class="csend" data-csend' + (sendReady ? '' : ' disabled') + '>お店にキャンセルを依頼する</button>' +
-            (sendReady ? '' : '<p class="chint">キャンセルする個数を選んでください</p>') +
-            '<p class="chint">送るのは「依頼」です。お店の確認で確定します。</p>'
-          : '') +
-        '<div class="cmsg" data-cmsg></div>' +
-        '<button type="button" class="cclose" data-cclose>閉じる（キャンセルしない）</button>' +
-        '</div>';
+        '<p class="chint">' + (checkedCount
+          ? checkedCount + '品をキャンセル依頼します（お店の確認で確定します）'
+          : 'キャンセルしたい商品にチェックを付けてください') + '</p>' +
+        '<div class="cmsg" data-cmsg="' + idx + '"></div>';
     }
     return '<div class="hist' + (status === 'cancelled' ? ' cancelled' : '') + '">' +
       '<div class="histhead"><span class="hdate">' +
         esc(h.orderedAt ? fmtDateTime(h.orderedAt) : '前回のご注文') + '</span>' +
         '<span class="hstatus ' + statusCls + '">' + statusLabel + '</span>' +
-        '<span class="htotal">' + yen(h.total) + '</span></div>' +
+        '<span class="htotal">' + yen(shownTotal) + '</span></div>' +
       ((h.when || h.staff)
         ? '<div class="hwhen">' + (h.when ? '受取希望 ' + esc(fmtDateTime(h.when)) : '') +
           (h.staff ? (h.when ? '／' : '') + '担当：' + esc(h.staff) : '') + '</div>' : '') +
-      '<div class="hitems">' + itemRows(h.items) + '</div>' +
-      currentHtml + reqHtml +
-      (canCancel && cancelOpenIdx !== idx
-        ? '<button type="button" class="cancelopen" data-copen="' + idx + '">キャンセルしたい方はこちら</button>' : '') +
-      cancelHtml +
+      '<div class="hitems">' + rows + '</div>' +
+      msgHtml + cancelBar +
       '</div>';
   }).join('') +
   '<p class="note">履歴はこの端末に保存されています。お店側で取消・会計されると、ここも自動で変わります。<br>お急ぎの場合はお電話・FAX（042-725-3296）でご連絡ください。</p>';
@@ -383,7 +354,7 @@ function historyInteracting(){
   if(!el) return false;
   var a = document.activeElement;
   if(a && el.contains(a) && /INPUT|TEXTAREA|SELECT|BUTTON/.test(a.tagName)) return true;
-  if(cancelOpenIdx >= 0 && cancelMode) return true; /* 選択中は画面を書き換えない */
+  if(Object.keys(cancelCheckMap).length) return true; /* チェック中は画面を書き換えない */
   return false;
 }
 function syncHistoryStatus(){
@@ -438,79 +409,43 @@ document.addEventListener('visibilitychange', function(){ if(!document.hidden) s
 window.addEventListener('focus', syncHistoryStatus);
 window.addEventListener('pageshow', syncHistoryStatus);
 window.addEventListener('online', syncHistoryStatus);
-document.getElementById('history').addEventListener('input', function(e){
-  var t = e.target.closest('textarea[data-creason]'); if(!t) return;
-  var box = t.closest('.cancelbox'); if(!box) return;
-  cancelReasonMap[+box.dataset.hist] = t.value;
+document.getElementById('history').addEventListener('change', function(e){
+  var c = e.target.closest('input[data-ccheck]'); if(!c) return;
+  var key = c.dataset.hist + ':' + c.dataset.ccheck;
+  if(c.checked) cancelCheckMap[key] = true;
+  else delete cancelCheckMap[key];
+  renderHistory();
 });
 document.getElementById('history').addEventListener('click', function(e){
-  /* 開く：その注文のキャンセル画面だけ出す */
-  var open = e.target.closest('button[data-copen]');
-  if(open){
-    cancelOpenIdx = +open.dataset.copen; cancelMode = '';
-    renderHistory();
-    var ob = document.querySelector('.cancelbox[data-hist="' + cancelOpenIdx + '"]');
-    if(ob) ob.scrollIntoView({behavior:'smooth', block:'center'});
-    return;
-  }
-  if(e.target.closest('button[data-cclose]')){
-    cancelOpenIdx = -1; cancelMode = '';
-    renderHistory();
-    return;
-  }
-  var modeBtn = e.target.closest('button[data-cmode]');
-  if(modeBtn){
-    cancelMode = modeBtn.dataset.cmode;
-    renderHistory();
-    return;
-  }
-  var stepBtn = e.target.closest('button[data-cstep]');
-  if(stepBtn){
-    var sbox = stepBtn.closest('.cancelbox'); if(!sbox) return;
-    var sidx = +sbox.dataset.hist, sii = +stepBtn.dataset.ii;
-    var sh = loadHistory()[sidx]; if(!sh) return;
-    var sItems = (sh.changed && Array.isArray(sh.currentItems)) ? sh.currentItems : sh.items;
-    var si = sItems[sii]; if(!si) return;
-    var key = sidx + ':' + sii;
-    cancelQtyMap[key] = Math.max(0, Math.min(si.qty, (cancelQtyMap[key] || 0) + (+stepBtn.dataset.cstep)));
-    renderHistory();
-    return;
-  }
-  var btn = e.target.closest('button[data-csend]'); if(!btn) return;
-  var box = btn.closest('.cancelbox'); if(!box) return;
-  var idx = +box.dataset.hist, type = cancelMode;
+  var btn = e.target.closest('button[data-csend]'); if(!btn || btn.disabled) return;
+  var idx = +btn.dataset.hist;
   var hist = loadHistory(), h = hist[idx];
-  var msg = box.querySelector('[data-cmsg]');
-  if(!h){ msg.innerHTML = '<p class="err">注文が見つかりません。再読み込みしてください。</p>'; return; }
-  var srcItems = (h.changed && Array.isArray(h.currentItems)) ? h.currentItems : h.items;
-  var items;
-  if(type === 'all'){
-    items = srcItems.map(function(i){return {id:i.id || '', name:i.name, qty:i.qty, opts:i.opts || [], price:i.price};});
-  } else {
-    items = [];
-    srcItems.forEach(function(i, ii){
-      var q = Math.min(i.qty, cancelQtyMap[idx + ':' + ii] || 0);
-      if(q > 0) items.push({id:i.id || '', name:i.name, qty:q, opts:i.opts || [], price:i.price});
-    });
-    if(!items.length){
-      msg.innerHTML = '<p class="err">キャンセルする個数を選んでください。</p>';
-      return;
-    }
+  var msg = document.querySelector('[data-cmsg="' + idx + '"]');
+  if(!h){ if(msg) msg.innerHTML = '<p class="err">注文が見つかりません。再読み込みしてください。</p>'; return; }
+  var liveItems = (h.changed && Array.isArray(h.currentItems)) ? h.currentItems : h.items;
+  /* チェックした商品だけをキャンセル対象にする */
+  var items = [];
+  liveItems.forEach(function(i, ii){
+    if(cancelCheckMap[idx + ':' + ii])
+      items.push({id:i.id || '', name:i.name, qty:i.qty, opts:i.opts || [], price:i.price});
+  });
+  if(!items.length){
+    if(msg) msg.innerHTML = '<p class="err">キャンセルしたい商品にチェックを付けてください。</p>';
+    return;
   }
+  var type = items.length === liveItems.length ? 'all' : 'partial';
   var name = document.getElementById('name').value.trim() || (table ? table.name : '');
   var phone = document.getElementById('phone').value.trim();
   if(!name || !/^[0-9+\-() ]{9,}$/.test(phone)){
-    msg.innerHTML = '<p class="err">上のお名前と電話番号を入力してください（お店からの確認に使います）。</p>';
+    if(msg) msg.innerHTML = '<p class="err">上のお名前と電話番号を入力してください（お店からの確認に使います）。</p>';
     return;
   }
-  var reason = cancelReasonMap[idx] || '';
-  var label = type === 'all' ? 'この注文を全部' :
-    items.map(function(i){return i.name + ' ×' + i.qty;}).join('、');
+  var label = items.map(function(i){return i.name + ' ×' + i.qty;}).join('、');
   if(!confirm(label + '、キャンセルを依頼しますか？\n（お店の確認で確定します）')) return;
   var payload = {
     action: 'cancel', type: type, src: SRC,
     name: name, staff: document.getElementById('staff').value.trim(),
-    phone: phone, reason: reason.trim(),
+    phone: phone, reason: '',
     orderId: h.orderId || '', orderedAt: h.orderedAt || '', when: h.when || '',
     total: h.total, items: items
   };
@@ -518,26 +453,24 @@ document.getElementById('history').addEventListener('click', function(e){
   else if(FIXED_TABLE) payload.tableId = FIXED_TABLE;
   btn.disabled = true;
   btn.textContent = '送信中…';
-  msg.innerHTML = '';
+  if(msg) msg.innerHTML = '';
   api(payload).then(function(d){
     if(!d.ok) throw new Error(d.error || '送信できませんでした');
     var hist2 = loadHistory(), h2 = hist2[idx];
     if(h2){
       if(!Array.isArray(h2.cancelRequests)) h2.cancelRequests = [];
-      h2.cancelRequests.push({type:type, at:new Date().toISOString(), items:items, reason:payload.reason});
+      h2.cancelRequests.push({type:type, at:new Date().toISOString(), items:items, reason:''});
       saveHistory(hist2);
     }
-    cancelOpenIdx = -1; cancelMode = '';
-    delete cancelReasonMap[idx];
-    Object.keys(cancelQtyMap).forEach(function(k){
-      if(k.indexOf(idx + ':') === 0) delete cancelQtyMap[k];
+    Object.keys(cancelCheckMap).forEach(function(k){
+      if(k.indexOf(idx + ':') === 0) delete cancelCheckMap[k];
     });
     renderHistory();
     alert('キャンセル依頼をお店へ送りました。\nお店の確認で確定します。');
   }).catch(function(err){
-    msg.innerHTML = '<p class="err">送信できませんでした（' + esc(err.message) + '）。お電話・FAX（042-725-3296）でご連絡ください。</p>';
+    if(msg) msg.innerHTML = '<p class="err">送信できませんでした（' + esc(err.message) + '）。お電話・FAX（042-725-3296）でご連絡ください。</p>';
     btn.disabled = false;
-    btn.textContent = 'お店にキャンセルを依頼する';
+    btn.textContent = 'チェックした商品のキャンセルを依頼する';
   });
 });
 
