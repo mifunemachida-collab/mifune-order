@@ -105,6 +105,12 @@ input,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radiu
 .approvePop .aitems{background:#eef7ee;border:1px solid #bfe3c6;border-radius:10px;padding:12px 14px;margin:14px 0;text-align:left;font-size:16px;line-height:1.7}
 .approvePop .atime{color:var(--mute);font-size:13px;margin:0 0 14px}
 .approvePopBtn{width:100%;padding:16px;border:0;border-radius:12px;background:#14803c;color:#fff;font-size:18px;font-weight:bold;cursor:pointer}
+.approvePop.rejected{border-top-color:#c0392b}
+.approvePop.rejected .aicon{background:#c0392b}
+.approvePop.rejected h3{color:#a93226}
+.approvePop.rejected .aitems{background:#fdf0ee;border-color:#efc4be}
+.approvePop.rejected .approvePopBtn{background:#c0392b}
+.approvePop a.tel{display:block;margin:0 0 14px;padding:14px;border:2px solid #c0392b;border-radius:12px;font-size:18px;font-weight:bold;color:#c0392b;text-decoration:none}
 footer{text-align:center;color:var(--mute);font-size:12px;margin-top:28px;line-height:1.7}
 </style>
 </head>
@@ -378,8 +384,8 @@ function renderHistory(){
 function saveHistory(hist){
   try{ localStorage.setItem(historyKey(), JSON.stringify(hist.slice(0, 30))); }catch(e){}
 }
-/* キャンセルが承認されたら、客側にもポップアップ＋音で知らせる。
-   音は1回だけ（明るいチャイム＋「キャンセルが承認されました」の声）。
+/* キャンセルが承認されたら／承認されなかったら、客側にもポップアップ＋音で知らせる。
+   音は1回だけ（承認は明るいチャイム、承認されなかった時は下がる音＋声。商品名は言わない）。
    ブラウザの決まりで、画面を一度も触っていないと音が出ないことがあるため、
    触った瞬間に音を解錠しておく。ポップアップ自体は必ず出る。 */
 var approvePopupQueue = [], approvePopupShowing = false;
@@ -395,15 +401,16 @@ function unlockApproveSound(){
 }
 document.addEventListener('pointerdown', unlockApproveSound, {passive:true});
 document.addEventListener('keydown', unlockApproveSound);
-function playApprovedSound(){
-  try{ if(navigator.vibrate) navigator.vibrate([120, 60, 120]); }catch(e){}
-  /* 明るいチャイム（2音・1回だけ） */
+function playApprovedSound(kind){
+  var rejected = kind === 'rejected';
+  try{ if(navigator.vibrate) navigator.vibrate(rejected ? [220, 80, 220] : [120, 60, 120]); }catch(e){}
+  /* 承認は明るいチャイム、承認されなかった時は下がる音（どちらも2音・1回だけ） */
   try{
     unlockApproveSound();
     if(approveAudioCtx){
       var schedule = function(){
         var t0 = approveAudioCtx.currentTime;
-        [880, 1174.66].forEach(function(freq, i){
+        (rejected ? [659.25, 440] : [880, 1174.66]).forEach(function(freq, i){
           var osc = approveAudioCtx.createOscillator();
           var gain = approveAudioCtx.createGain();
           osc.type = 'sine';
@@ -420,12 +427,12 @@ function playApprovedSound(){
       } else schedule();
     }
   }catch(e){}
-  /* 声：「キャンセルが承認されました」（商品名は言わない） */
+  /* 声（商品名は言わない） */
   try{
     if(window.speechSynthesis && window.SpeechSynthesisUtterance){
       var speak = function(){
-        var u = new SpeechSynthesisUtterance('キャンセルが承認されました');
-        u.lang = 'ja-JP'; u.rate = 0.95; u.pitch = 1.1; u.volume = 1;
+        var u = new SpeechSynthesisUtterance(rejected ? '調理完了のため、キャンセルは承認されませんでした。お店にお電話してください' : 'キャンセルが承認されました');
+        u.lang = 'ja-JP'; u.rate = 0.95; u.pitch = rejected ? 0.9 : 1.1; u.volume = 1;
         try{
           var voices = window.speechSynthesis.getVoices() || [];
           var ja = voices.filter(function(v){ return /^ja/i.test(v.lang || ''); })[0];
@@ -452,15 +459,20 @@ function showNextApprovedPopup(){
   overlay.className = 'approveOverlay';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-label', 'キャンセルが承認されました');
+  var rejected = n.kind === 'rejected';
+  overlay.setAttribute('aria-label', rejected ? '調理完了のため承認されませんでした' : 'キャンセルが承認されました');
   var box = document.createElement('div');
-  box.className = 'approvePop';
+  box.className = 'approvePop' + (rejected ? ' rejected' : '');
   var content = document.createElement('div');
-  content.innerHTML = '<div class="aicon">✓</div>' +
-    '<h3>キャンセルが<br>承認されました</h3>' +
-    '<div>お店がキャンセルを承認しました。</div>' +
+  content.innerHTML = '<div class="aicon">' + (rejected ? '!' : '✓') + '</div>' +
+    (rejected
+      ? '<h3>調理完了のため<br>承認されませんでした</h3>' +
+        '<div>お手数ですが、お店にTELしてください。</div>'
+      : '<h3>キャンセルが<br>承認されました</h3>' +
+        '<div>お店がキャンセルを承認しました。</div>') +
     (items ? '<div class="aitems">' + items + '</div>' : '') +
-    (n.decidedAt ? '<p class="atime">承認時間 ' + esc(fmtDateTime(n.decidedAt)) + '</p>' : '');
+    (n.decidedAt ? '<p class="atime">' + (rejected ? 'お店からの回答時間 ' : '承認時間 ') + esc(fmtDateTime(n.decidedAt)) + '</p>' : '') +
+    (rejected ? '<a class="tel" href="tel:0427253296">お店にTELする（042-725-3296）</a>' : '');
   var btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'approvePopBtn';
@@ -477,11 +489,15 @@ function showNextApprovedPopup(){
   box.appendChild(btn);
   overlay.appendChild(box);
   document.body.appendChild(overlay);
-  playApprovedSound();
+  playApprovedSound(n.kind);
   try{ btn.focus(); }catch(e){}
 }
 function queueApprovedPopup(req){
-  approvePopupQueue.push({items: req.items || [], decidedAt: req.decidedAt || ''});
+  approvePopupQueue.push({kind:'approved', items: req.items || [], decidedAt: req.decidedAt || ''});
+  showNextApprovedPopup();
+}
+function queueRejectedPopup(req){
+  approvePopupQueue.push({kind:'rejected', items: req.items || [], decidedAt: req.decidedAt || ''});
   showNextApprovedPopup();
 }
 /* POS側で取消・会計・商品削除されたら、客側の履歴も自動で変わる。
@@ -513,7 +529,7 @@ function syncHistoryStatus(){
   api(payload).then(function(d){
     statusSyncing = false;
     if(!d.ok || !Array.isArray(d.results)) return;
-    var hist2 = loadHistory(), changed = false, approvedNotices = [];
+    var hist2 = loadHistory(), changed = false, decisionNotices = [];
     d.results.forEach(function(r){
       hist2.forEach(function(h){
         if(String(h.orderId) !== String(r.orderId)) return;
@@ -562,7 +578,13 @@ function syncHistoryStatus(){
                 /* 承認待ち→承認済みに変わった時だけポップアップ＋音（1回だけ）。
                    すでに承認済みだった古い履歴は、開くたびに出ないよう静かに印だけ付ける。 */
                 local.approvedNotifiedAt = new Date().toISOString();
-                if(prevStatus !== 'approved') approvedNotices.push(local);
+                if(prevStatus !== 'approved') decisionNotices.push({kind:'approved', req:local});
+              }
+              if(local.status === 'rejected' && !local.rejectedNotifiedAt){
+                /* 承認待ち→承認されずに変わった時だけポップアップ＋音（1回だけ）。
+                   すでに承認されずだった古い履歴は、開くたびに出ないよう静かに印だけ付ける。 */
+                local.rejectedNotifiedAt = new Date().toISOString();
+                if(prevStatus !== 'rejected') decisionNotices.push({kind:'rejected', req:local});
               }
             } else if(sr.id || sr.batch){
               var newReq = {id:sr.id || '', type:sr.type, at:sr.at, items:sr.items,
@@ -572,7 +594,14 @@ function syncHistoryStatus(){
                 /* この端末に無かった承認は、最近（24時間以内）のものだけ知らせる */
                 var decidedMs = newReq.decidedAt ? new Date(newReq.decidedAt).getTime() : NaN;
                 if(!isNaN(decidedMs) && Date.now() - decidedMs < 24 * 60 * 60 * 1000)
-                  approvedNotices.push(newReq);
+                  decisionNotices.push({kind:'approved', req:newReq});
+              }
+              if(newReq.status === 'rejected'){
+                newReq.rejectedNotifiedAt = new Date().toISOString();
+                /* この端末に無かった回答は、最近（24時間以内）のものだけ知らせる */
+                var rejectedMs = newReq.decidedAt ? new Date(newReq.decidedAt).getTime() : NaN;
+                if(!isNaN(rejectedMs) && Date.now() - rejectedMs < 24 * 60 * 60 * 1000)
+                  decisionNotices.push({kind:'rejected', req:newReq});
               }
               h.cancelRequests.push(newReq);
             }
@@ -581,14 +610,17 @@ function syncHistoryStatus(){
         if(JSON.stringify([h.status, h.changed, h.currentItems, h.currentTotal, h.cancelRequests]) !== before) changed = true;
       });
     });
-    if(!changed && !approvedNotices.length) return;
+    if(!changed && !decisionNotices.length) return;
     saveHistory(hist2);
     if(historyInteracting()){
       clearTimeout(statusRetryT);
       statusRetryT = setTimeout(function(){ if(!historyInteracting()) renderHistory(); }, 5000);
     } else renderHistory();
-    /* 承認されたら客側にもポップアップ＋音で知らせる */
-    approvedNotices.forEach(queueApprovedPopup);
+    /* 承認されたら／承認されなかったら、客側にもポップアップ＋音で知らせる */
+    decisionNotices.forEach(function(n){
+      if(n.kind === 'rejected') queueRejectedPopup(n.req);
+      else queueApprovedPopup(n.req);
+    });
   }).catch(function(){ statusSyncing = false; });
 }
 setInterval(syncHistoryStatus, 10000);
@@ -649,6 +681,7 @@ document.getElementById('history').addEventListener('click', function(e){
       var sentReq = {id:d.requestId || '', type:type, at:new Date().toISOString(), items:items, reason:'',
         batch:h.batch || '', status:d.status || 'pending', decidedAt:d.decidedAt || ''};
       if(sentReq.status === 'approved') sentReq.approvedNotifiedAt = new Date().toISOString();
+      if(sentReq.status === 'rejected') sentReq.rejectedNotifiedAt = new Date().toISOString();
       h2.cancelRequests.push(sentReq);
       saveHistory(hist2);
     }
@@ -658,10 +691,10 @@ document.getElementById('history').addEventListener('click', function(e){
     renderHistory();
     if(d.status === 'approved'){
       queueApprovedPopup({items:items, decidedAt:d.decidedAt || ''});
+    } else if(d.status === 'rejected'){
+      queueRejectedPopup({items:items, decidedAt:d.decidedAt || ''});
     } else {
-      alert(d.status === 'rejected'
-        ? '調理完了のため承認されませんでした。\nお店にTELしてください（042-725-3296）。'
-        : 'キャンセル依頼をお店へ送りました。\nお店の承認待ちです。承認がなければ、お店にTELしてください（042-725-3296）。');
+      alert('キャンセル依頼をお店へ送りました。\nお店の承認待ちです。承認がなければ、お店にTELしてください（042-725-3296）。');
     }
   }).catch(function(err){
     if(msg) msg.innerHTML = '<p class="err">送信できませんでした（' + esc(err.message) + '）。お電話・FAX（042-725-3296）でご連絡ください。</p>';
