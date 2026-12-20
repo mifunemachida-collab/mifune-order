@@ -64,6 +64,12 @@ input,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radiu
 .summary .sumtotal{font-size:18px;font-weight:bold;text-align:right}
 .summary .sumtotal b{color:var(--red);font-size:24px}
 .err{color:var(--red)}
+/* 注文履歴：前回までの注文を一覧で見られる */
+.hist{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0;font-size:14px;line-height:1.7}
+.hist summary{cursor:pointer;font-weight:bold;list-style:none}
+.hist summary::-webkit-details-marker{display:none}
+.hist summary .htotal{float:right;color:var(--red);font-size:17px}
+.hist .hwhen{color:var(--mute);font-size:12px;font-weight:normal}
 footer{text-align:center;color:var(--mute);font-size:12px;margin-top:28px;line-height:1.7}
 </style>
 </head>
@@ -101,6 +107,7 @@ footer{text-align:center;color:var(--mute);font-size:12px;margin-top:28px;line-h
   <label>備考（ご住所など）<textarea id="note" rows="3" placeholder="配達先の住所、ご要望など"></textarea></label>
   <p class="note">送信後、お店から確認のご連絡をする場合があります。金額はお店側で再計算されます。</p>
   <div id="result"></div>
+  <div id="history"></div>
 </div>
 <footer>ご注文はLINEからでもウェブからでも同じフォームで受け付けます。<br>お電話・FAX：042-725-3296（平日9:00〜13:00）</footer>
 </div>
@@ -188,19 +195,63 @@ function restoreCart(){
   }catch(e){}
   showLastOrder();
 }
-function showLastOrder(){
-  var el = document.getElementById('result');
-  if(!el) return;
+/* 注文履歴：前回までの注文内容・合計・日時をこの端末に残し、一覧で見られるようにする。
+   専用リンク（テーブル）ごとに分けて保存するので、他のお客様の履歴は混ざらない。 */
+function historyKey(){ return profileKey().replace('mifune-order-profile-', 'mifune-order-history-'); }
+function loadHistory(){
+  var hist = null;
+  try{ hist = JSON.parse(localStorage.getItem(historyKey()) || 'null'); }catch(e){}
+  if(Array.isArray(hist)) return hist.filter(function(h){return h && Array.isArray(h.items) && h.items.length;});
+  /* 以前の「前回のご注文」だけが残っている端末では、それを履歴の1件目にする */
   var last = null;
   try{ last = JSON.parse(localStorage.getItem(lastOrderKey()) || 'null'); }catch(e){}
-  if(!last || !Array.isArray(last.items) || !last.items.length){ el.innerHTML = ''; return; }
-  el.innerHTML = '<div class="summary"><b>前回のご注文</b>' +
-    (last.when ? '（受取希望 ' + esc(String(last.when).replace('T', ' ')) + '）' : '') + '<br>' +
-    last.items.map(function(i){
-      return '・' + esc(i.name) + (i.opts && i.opts.length ? '（' + esc(i.opts.join('・')) + '）' : '') +
-        ' ×' + i.qty + '　' + yen(i.price * i.qty);
-    }).join('<br>') +
-    '<div class="sumtotal">合計 <b>' + yen(last.total) + '</b></div></div>';
+  if(last && Array.isArray(last.items) && last.items.length){
+    hist = [{orderedAt:'', when:last.when || '', items:last.items, total:last.total, staff:last.staff || ''}];
+    try{ localStorage.setItem(historyKey(), JSON.stringify(hist)); }catch(e){}
+    return hist;
+  }
+  return [];
+}
+function addHistory(entry){
+  var hist = loadHistory();
+  hist.unshift(entry);
+  hist = hist.slice(0, 30); /* 直近30件まで */
+  try{ localStorage.setItem(historyKey(), JSON.stringify(hist)); }catch(e){}
+  return hist;
+}
+function fmtDateTime(s){
+  if(!s) return '';
+  var d = new Date(s);
+  if(isNaN(d)) return String(s).replace('T', ' ');
+  return d.getFullYear() + '/' + pad2(d.getMonth() + 1) + '/' + pad2(d.getDate()) +
+    ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+function showLastOrder(){ renderHistory(); }
+function renderHistory(){
+  var el = document.getElementById('history');
+  if(!el) return;
+  var hist = loadHistory();
+  var head = '<h2>注文履歴</h2>';
+  if(!hist.length){
+    el.innerHTML = head + '<p class="note">この端末での注文履歴はまだありません。注文すると、ここに内容・合計・日時が残ります。</p>';
+    return;
+  }
+  el.innerHTML = head + hist.map(function(h, idx){
+    var whenLabel = h.when ? '受取希望 ' + fmtDateTime(h.when) : '';
+    var orderedLabel = h.orderedAt ? '注文 ' + fmtDateTime(h.orderedAt) : '前回のご注文';
+    /* 会計・受付が終わった注文は変更できない（履歴は表示のみ。変更・取消はお電話で） */
+    return '<details class="hist"' + (idx === 0 ? ' open' : '') + '><summary>' +
+      esc(orderedLabel) + ' <span class="hwhen">受付済み・変更できません</span><span class="htotal">' + yen(h.total) + '</span>' +
+      (whenLabel ? '<div class="hwhen">' + esc(whenLabel) + (h.staff ? '／担当：' + esc(h.staff) : '') + '</div>' : '') +
+      '</summary>' +
+      h.items.map(function(i){
+        return '・' + esc(i.name) + (i.opts && i.opts.length ? '（' + esc(i.opts.join('・')) + '）' : '') +
+          ' ×' + i.qty + '　' + yen(i.price * i.qty);
+      }).join('<br>') +
+      '<div class="sumtotal" style="text-align:right;font-weight:bold">合計 <b style="color:var(--red);font-size:20px">' + yen(h.total) + '</b></div>' +
+      '</details>';
+  }).join('') +
+  '<p class="note">履歴はこの端末に保存されています（別の端末では見えません）。直近30件まで表示します。<br>受付済みの注文はこの画面では変更できません。変更・取消はお電話・FAX（042-725-3296）でご連絡ください。</p>';
 }
 
 function yen(n){return Number(n||0).toLocaleString('ja-JP') + '円';}
@@ -581,9 +632,13 @@ document.getElementById('send').addEventListener('click', function(){
   api(p).then(function(d){
     if(!d.ok) throw new Error(d.error || '送信できませんでした');
     saveProfile();
+    /* 先に履歴へ足す（あとだと「前回のご注文」から同じ注文が二重に入る） */
+    addHistory({orderedAt: new Date().toISOString(), when: p.when,
+      items: sentItems, total: d.total, staff: p.staff});
     try{ localStorage.setItem(lastOrderKey(), JSON.stringify({
       items: sentItems, total: d.total, when: p.when, staff: p.staff, phone: p.phone
     })); }catch(e){}
+    renderHistory();
     cart = {}; render(); btn.textContent = '注文する';
     result.innerHTML = '<div class="summary"><b>ご注文を受け付けました。ありがとうございます。</b><br>' +
       sentItems.map(function(i){
@@ -591,7 +646,7 @@ document.getElementById('send').addEventListener('click', function(){
           ' ×' + i.qty + '　' + yen(i.price * i.qty);
       }).join('<br>') +
       '<div class="sumtotal">合計 <b>' + yen(d.total) + '</b></div>' +
-      '<p class="note">お店で確認後、ご連絡する場合があります。開き直してもこの内容が見えます。</p></div>';
+      '<p class="note">お店で確認後、ご連絡する場合があります。この内容は下の「注文履歴」に残り、開き直しても見えます。</p></div>';
     result.scrollIntoView({behavior:'smooth'});
   }).catch(function(e){
     result.innerHTML = '<p class="err">送信できませんでした（' + esc(e.message) + '）。お電話・FAX（042-725-3296）でご注文ください。</p>';
