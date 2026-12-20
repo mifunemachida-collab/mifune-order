@@ -85,6 +85,10 @@ input,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radiu
 .hist .reqtime{display:block;font-size:12px;color:var(--red);font-weight:bold;text-decoration:none}
 .hist .cdone{background:#eef7ee;border:1px solid #bfe3c6;border-radius:8px;padding:10px 12px;font-size:14px;margin:10px 0}
 .hist .cdone.cancelledmsg{background:#fdf0ee;border-color:#efc4be}
+.hist .cdone.pendingmsg{background:#fff7e6;border-color:#f0d48a;color:#7a5200}
+.hist .cdone.approvedmsg{background:#eef7ee;border-color:#bfe3c6;color:#146c2e}
+.hist .cdone.rejectedmsg{background:#fdf0ee;border-color:#efc4be;color:#a93226}
+.hist .cdone a.tel{display:inline-block;margin-top:6px;font-size:17px;font-weight:bold;color:var(--red)}
 .hist .cancelbar{display:flex;align-items:stretch;gap:10px;margin-top:12px}
 .hist .csend{flex:1;padding:15px 10px;border-radius:10px;border:0;background:var(--red);color:#fff;font-size:16px;font-weight:bold;cursor:pointer}
 .hist .csend:disabled{opacity:.35}
@@ -282,24 +286,29 @@ function renderHistory(){
     var shownTotal = (h.changed && h.currentTotal != null) ? h.currentTotal : h.total;
     var reqs = Array.isArray(h.cancelRequests) ? h.cancelRequests : [];
     var lastReq = reqs.length ? reqs[reqs.length - 1] : null;
-    /* 商品ごとに、最後にキャンセル依頼した時刻 */
-    var reqTimeByItem = {};
+    /* 商品ごとに、最後のキャンセル依頼（承認待ち／承認済み／承認されず） */
+    var reqByItem = {};
     reqs.forEach(function(r){
-      (r.items || []).forEach(function(i){ reqTimeByItem[itemKey(i)] = r.at; });
+      (r.items || []).forEach(function(i){ reqByItem[itemKey(i)] = r; });
     });
     var checkedCount = 0;
     var rows = liveItems.map(function(i, ii){
-      var checked = canCancel && !!cancelCheckMap[idx + ':' + ii];
+      var rq = reqByItem[itemKey(i)];
+      var rqSt = rq ? (rq.status || 'pending') : '';
+      var locked = rqSt === 'pending' || rqSt === 'approved';
+      var checked = canCancel && !locked && !!cancelCheckMap[idx + ':' + ii];
       if(checked) checkedCount++;
-      var rt = reqTimeByItem[itemKey(i)];
+      var rqLabel = !rq ? '' : rqSt === 'approved' ? 'キャンセル承認済み ' + fmtDateTime(rq.decidedAt || rq.at)
+        : rqSt === 'rejected' ? 'キャンセルは承認されませんでした ' + fmtDateTime(rq.decidedAt || rq.at)
+        : 'キャンセル承認待ち ' + fmtDateTime(rq.at);
       return '<div class="hitem' + (checked ? ' checked' : '') + '">' +
         (canCancel
           ? '<label class="cchk"><input type="checkbox" data-ccheck="' + ii + '" data-hist="' + idx + '"' +
-            (checked ? ' checked' : '') + '>キャンセル</label>'
+            (checked ? ' checked' : '') + (locked ? ' disabled' : '') + '>キャンセル</label>'
           : '') +
         '<span class="hn">' + esc(i.name) +
           (i.opts && i.opts.length ? '（' + esc(i.opts.join('・')) + '）' : '') + ' ×' + i.qty +
-          (rt ? '<span class="reqtime">キャンセル依頼済み ' + esc(fmtDateTime(rt)) + '</span>' : '') +
+          (rqLabel ? '<span class="reqtime">' + esc(rqLabel) + '</span>' : '') +
         '</span><span class="hp">' + yen(i.price * i.qty) + '</span></div>';
     }).join('');
     var msgHtml = '';
@@ -309,6 +318,26 @@ function renderHistory(){
     } else if(h.changed){
       msgHtml = '<p class="note">お店側で一部取消・変更されています。上は今生きている商品です。</p>';
     }
+    /* 承認制：依頼ごとの結果を客側に出す。承認がなければTEL案内 */
+    reqs.forEach(function(r){
+      var st = r.status || 'pending';
+      var what = (r.items || []).map(function(i){ return i.name + ' ×' + i.qty; }).join('、');
+      if(st === 'approved'){
+        msgHtml += '<div class="cdone approvedmsg"><b>キャンセルが承認されました。</b>' +
+          (what ? ' ' + esc(what) : '') +
+          (r.decidedAt ? '（' + esc(fmtDateTime(r.decidedAt)) + '）' : '') + '</div>';
+      } else if(st === 'rejected'){
+        msgHtml += '<div class="cdone rejectedmsg"><b>キャンセルは承認されませんでした。</b>' +
+          (what ? ' ' + esc(what) : '') +
+          '<br>お手数ですが、お店にTELしてください。<br>' +
+          '<a class="tel" href="tel:0427253296">お店にTELする（042-725-3296）</a></div>';
+      } else if(status !== 'cancelled'){
+        msgHtml += '<div class="cdone pendingmsg"><b>キャンセル承認待ちです。</b>' +
+          (what ? ' ' + esc(what) : '') +
+          '<br>お店が承認すると確定します。承認がなければ、お店にTELしてください。<br>' +
+          '<a class="tel" href="tel:0427253296">お店にTELする（042-725-3296）</a></div>';
+      }
+    });
     /* キャンセル依頼ボタンは1つだけ。横にキャンセル時間を表示 */
     var cancelBar = '';
     if(canCancel){
@@ -319,7 +348,7 @@ function renderHistory(){
           (lastReq ? esc(fmtTime(lastReq.at)) : '—') + '</b></div>' +
         '</div>' +
         '<p class="chint">' + (checkedCount
-          ? checkedCount + '品をキャンセル依頼します（お店の確認で確定します）'
+          ? checkedCount + '品をキャンセル依頼します（お店が承認すると確定します）'
           : 'キャンセルしたい商品にチェックを付けてください') + '</p>' +
         '<div class="cmsg" data-cmsg="' + idx + '"></div>';
     }
@@ -375,7 +404,7 @@ function syncHistoryStatus(){
       hist2.forEach(function(h){
         if(String(h.orderId) !== String(r.orderId)) return;
         if((h.batch || '') !== (r.batch || '')) return;
-        var before = JSON.stringify([h.status, h.changed, h.currentItems, h.currentTotal]);
+        var before = JSON.stringify([h.status, h.changed, h.currentItems, h.currentTotal, h.cancelRequests]);
         if(!r.found || r.deleted || r.st === 'cancelled'){
           h.status = 'cancelled';
           if(r.cancelledAt) h.cancelledAt = r.cancelledAt;
@@ -393,7 +422,33 @@ function syncHistoryStatus(){
             }
           }
         }
-        if(JSON.stringify([h.status, h.changed, h.currentItems, h.currentTotal]) !== before) changed = true;
+        /* POSの承認／承認しないを客側へ同期 */
+        if(r.found && Array.isArray(r.cancelRequests)){
+          if(!Array.isArray(h.cancelRequests)) h.cancelRequests = [];
+          r.cancelRequests.forEach(function(sr){
+            if(h.batch && sr.batch && String(sr.batch) !== String(h.batch)) return;
+            var local = null;
+            h.cancelRequests.forEach(function(lr){
+              if(sr.id && lr.id && String(lr.id) === String(sr.id)) local = lr;
+            });
+            if(!local) h.cancelRequests.forEach(function(lr){
+              if(!local && !lr.id && lr.type === sr.type &&
+                 histSig(lr.items) === histSig((sr.items || []).map(function(i){
+                   return {name:i.name, opts:i.opts || [], qty:i.qty, price:i.price || 0};
+                 }))) local = lr;
+            });
+            if(local){
+              if(sr.id) local.id = sr.id;
+              local.status = sr.status || 'pending';
+              local.decidedAt = sr.decidedAt || '';
+              if(sr.at) local.at = sr.at;
+            } else if(sr.id || sr.batch){
+              h.cancelRequests.push({id:sr.id || '', type:sr.type, at:sr.at, items:sr.items,
+                status:sr.status || 'pending', decidedAt:sr.decidedAt || '', batch:sr.batch || ''});
+            }
+          });
+        }
+        if(JSON.stringify([h.status, h.changed, h.currentItems, h.currentTotal, h.cancelRequests]) !== before) changed = true;
       });
     });
     if(!changed) return;
@@ -441,12 +496,12 @@ document.getElementById('history').addEventListener('click', function(e){
     return;
   }
   var label = items.map(function(i){return i.name + ' ×' + i.qty;}).join('、');
-  if(!confirm(label + '、キャンセルを依頼しますか？\n（お店の確認で確定します）')) return;
+  if(!confirm(label + '、キャンセルを依頼しますか？\n（お店が承認すると確定します。承認がなければ、お店にTELしてください）')) return;
   var payload = {
     action: 'cancel', type: type, src: SRC,
     name: name, staff: document.getElementById('staff').value.trim(),
     phone: phone, reason: '',
-    orderId: h.orderId || '', orderedAt: h.orderedAt || '', when: h.when || '',
+    orderId: h.orderId || '', batch: h.batch || '', orderedAt: h.orderedAt || '', when: h.when || '',
     total: h.total, items: items
   };
   if(table) payload.tableId = table.id;
@@ -459,14 +514,17 @@ document.getElementById('history').addEventListener('click', function(e){
     var hist2 = loadHistory(), h2 = hist2[idx];
     if(h2){
       if(!Array.isArray(h2.cancelRequests)) h2.cancelRequests = [];
-      h2.cancelRequests.push({type:type, at:new Date().toISOString(), items:items, reason:''});
+      h2.cancelRequests.push({id:d.requestId || '', type:type, at:new Date().toISOString(), items:items, reason:'',
+        batch:h.batch || '', status:d.status || 'pending', decidedAt:d.decidedAt || ''});
       saveHistory(hist2);
     }
     Object.keys(cancelCheckMap).forEach(function(k){
       if(k.indexOf(idx + ':') === 0) delete cancelCheckMap[k];
     });
     renderHistory();
-    alert('キャンセル依頼をお店へ送りました。\nお店の確認で確定します。');
+    alert(d.status === 'rejected'
+      ? 'キャンセルは承認されませんでした。\nお店にTELしてください（042-725-3296）。'
+      : 'キャンセル依頼をお店へ送りました。\nお店の承認待ちです。承認がなければ、お店にTELしてください（042-725-3296）。');
   }).catch(function(err){
     if(msg) msg.innerHTML = '<p class="err">送信できませんでした（' + esc(err.message) + '）。お電話・FAX（042-725-3296）でご連絡ください。</p>';
     btn.disabled = false;
