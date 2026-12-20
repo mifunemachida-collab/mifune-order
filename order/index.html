@@ -32,11 +32,21 @@ h2{font-size:15px;border-left:4px solid var(--red);padding-left:8px;margin:14px 
 .qty button.plus{background:#06c755;border-color:#06c755;color:#fff;font-weight:bold}
 .qty b{min-width:1.4em;text-align:center;font-size:17px}
 @media (max-width:430px){.cats{flex-basis:80px}.cats button{font-size:12px;padding:9px 4px}.item .nm{font-size:14px}}
-.opts{display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0 2px;border-top:1px dashed var(--line);padding-top:6px}
+.opts{display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0 2px}
 .opts label{display:flex;align-items:center;gap:5px;margin:2px 0;font-size:13px;cursor:pointer}
 .opts input{width:18px;height:18px;flex:none}
 .opts .op{color:var(--mute);font-size:12px;white-space:nowrap}
 .opts .free{color:#06a94d;font-weight:bold}
+/* オプション違いの混在：組み合わせごとの行（例：普通2つ・大盛り1つ） */
+.variants{border-top:1px dashed var(--line);margin-top:4px;padding-top:6px;cursor:default}
+.vrow{display:flex;align-items:center;gap:8px;padding:3px 0}
+.vrow .vname{flex:1;font-size:14px;font-weight:600;line-height:1.3}
+.vrow .vname small{display:block;color:var(--mute);font-size:12px;font-weight:normal}
+.qty.small button{width:36px;height:36px;font-size:18px}
+.qty.small b{font-size:16px}
+.addvar{margin-top:6px;background:#fff8ec;border:1px dashed var(--gold);border-radius:8px;padding:7px 9px}
+.addvar .ttl{font-size:12px;color:var(--mute);font-weight:bold}
+.addvar button{width:100%;margin-top:5px;padding:10px;border:1px solid #06c755;background:#fff;color:#049e46;border-radius:8px;font-size:14px;font-weight:bold;cursor:pointer}
 .tbl{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;margin:8px 0;font-size:16px;cursor:pointer}
 .tbl small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
 .selbox{background:#fdf6e9;border:1px solid var(--gold);border-radius:10px;padding:12px 14px;margin:10px 0}
@@ -103,7 +113,8 @@ var SRC = (qs.get('src') || 'web').toLowerCase() === 'line' ? 'line' : 'web';
 var MOCK = qs.get('mock') === '1';
 var FIXED_TABLE = qs.get('t') || ''; // 専用リンク/QR用 ?t=<tableId>
 var tables = [], table = null; // table: {id,name,grp} または null（通常注文）
-var products = [], cart = {}; // id -> {qty, opts:{オプション名:true}}
+var products = [], cart = {}; // id -> {lines:[{qty, opts:{オプション名:true}}], draft:{オプション名:true}}
+// 同じ商品でもオプションの組み合わせごとに別の行で数量を持つ（例：普通2つ・大盛り1つ）
 var activeCat = 'すべて', pQuery = '';
 
 function yen(n){return Number(n||0).toLocaleString('ja-JP') + '円';}
@@ -124,19 +135,49 @@ function calcTotal(items){
   });
   return total;
 }
-function unitPrice(p){
-  var c = cart[p.id], v = +p.price || 0;
-  (p.opts || []).forEach(function(o){ if(c && c.opts[o.name]) v += +o.price || 0; });
+function ensureCart(id){
+  if(!cart[id]) cart[id] = {lines:[], draft:{}};
+  return cart[id];
+}
+function optsArray(p, optsObj){
+  return (p.opts || []).filter(function(o){return optsObj && optsObj[o.name];})
+    .map(function(o){return o.name;});
+}
+function unitPrice(p, optsObj){
+  var v = +p.price || 0;
+  (p.opts || []).forEach(function(o){ if(optsObj && optsObj[o.name]) v += +o.price || 0; });
   return v;
 }
+function productQty(id){
+  var c = cart[id]; if(!c) return 0;
+  return c.lines.reduce(function(a,l){return a + l.qty;}, 0);
+}
+/* 同じ組み合わせの行があればそこへ足し、無ければ新しい行を作る */
+function addVariant(p, optsObj, delta){
+  var c = ensureCart(p.id);
+  var key = optsArray(p, optsObj).join('');
+  var line = null;
+  c.lines.forEach(function(l){ if(optsArray(p, l.opts).join('') === key) line = l; });
+  if(!line){
+    if(delta <= 0) return;
+    line = {qty:0, opts:{}};
+    optsArray(p, optsObj).forEach(function(n){ line.opts[n] = true; });
+    c.lines.push(line);
+  }
+  line.qty = Math.max(0, Math.min(99, line.qty + delta));
+  c.lines = c.lines.filter(function(l){return l.qty > 0;});
+}
 function cartItems(){
-  return products.filter(function(p){return cart[p.id] && cart[p.id].qty > 0;})
-    .map(function(p){
-      var opts = (p.opts || []).filter(function(o){return cart[p.id].opts[o.name];})
-        .map(function(o){return o.name;});
-      return {id:p.id, name:p.name, price:unitPrice(p), tax:p.tax==='ex'?'ex':'in',
-        rate:+p.rate||0, qty:cart[p.id].qty, opts:opts};
+  var out = [];
+  products.forEach(function(p){
+    var c = cart[p.id]; if(!c) return;
+    c.lines.forEach(function(l){
+      if(l.qty <= 0) return;
+      out.push({id:p.id, name:p.name, price:unitPrice(p, l.opts), tax:p.tax==='ex'?'ex':'in',
+        rate:+p.rate||0, qty:l.qty, opts:optsArray(p, l.opts)});
     });
+  });
+  return out;
 }
 function normName(s){return String(s||'').replace(/[\s　]/g,'').replace(/[ァ-ヶ]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0x60);}).toLowerCase();}
 function renderTables(){
@@ -185,7 +226,7 @@ function render(){
       var c = catOf(p);
       if(!counts[c]){ counts[c] = 0; cats.push(c); }
       counts[c]++;
-      if(cart[p.id] && cart[p.id].qty > 0) chosen[c] = (chosen[c]||0) + cart[p.id].qty;
+      if(productQty(p.id) > 0) chosen[c] = (chosen[c]||0) + productQty(p.id);
     });
     if(activeCat !== 'すべて' && !counts[activeCat]) activeCat = 'すべて';
     var q = normName(pQuery);
@@ -205,24 +246,43 @@ function render(){
           (chosen[c] ? '<span class="badge">' + chosen[c] + '</span>' : '') + '</button>';
       }).join('') + '</nav>';
     var itemsHtml = list.length ? list.map(function(p){
-        var qty = cart[p.id] ? cart[p.id].qty : 0;
-        /* オプションは数量を選んだ商品だけに出す（未選択の行を短く保つ） */
-        var optsHtml = (qty > 0 && p.opts && p.opts.length) ?
-          '<div class="opts">' + p.opts.map(function(o){
-            var on = cart[p.id] && cart[p.id].opts[o.name];
-            return '<label><input type="checkbox" data-opt="' + esc(o.name) + '" data-id="' + esc(p.id) + '"' +
-              (on ? ' checked' : '') + '>' + esc(o.name) +
-              '<span class="op' + (+o.price ? '' : ' free') + '">' +
-              (+o.price ? '+' + yen(o.price) : '無料') + '</span></label>';
-          }).join('') + '</div>' : '';
+        var qty = productQty(p.id);
+        var hasOpts = !!(p.opts && p.opts.length);
+        /* オプションのある商品は、組み合わせごとの行で数量を持つ。
+           例：普通2つ＋大盛り1つ。未選択の行は短く保つ。 */
+        var varHtml = '';
+        if(qty > 0 && hasOpts){
+          var c = ensureCart(p.id);
+          var linesHtml = c.lines.map(function(l, li){
+            var names = optsArray(p, l.opts);
+            return '<div class="vrow"><div class="vname">' +
+              (names.length ? esc(names.join('・')) : '普通') +
+              '<small>' + yen(unitPrice(p, l.opts)) + '／1つ</small></div>' +
+              '<div class="qty small">' +
+              '<button type="button" data-vd="-1" data-line="' + li + '" data-id="' + esc(p.id) + '" aria-label="減らす">−</button>' +
+              '<b>' + l.qty + '</b>' +
+              '<button type="button" class="plus" data-vd="1" data-line="' + li + '" data-id="' + esc(p.id) + '" aria-label="増やす">＋</button>' +
+              '</div></div>';
+          }).join('');
+          var draftHtml = '<div class="addvar"><div class="ttl">オプション違いを追加（例：大盛りだけ1つ）</div>' +
+            '<div class="opts">' + p.opts.map(function(o){
+              return '<label><input type="checkbox" data-opt="' + esc(o.name) + '" data-id="' + esc(p.id) + '"' +
+                (c.draft[o.name] ? ' checked' : '') + '>' + esc(o.name) +
+                '<span class="op' + (+o.price ? '' : ' free') + '">' +
+                (+o.price ? '+' + yen(o.price) : '無料') + '</span></label>';
+            }).join('') + '</div>' +
+            '<button type="button" data-addvar="' + esc(p.id) + '">この組み合わせを1つ追加</button></div>';
+          varHtml = '<div class="variants">' + linesHtml + draftHtml + '</div>';
+        }
         return '<div class="item' + (qty > 0 ? ' sel' : '') + '" data-add="' + esc(p.id) + '"><div class="row"><div class="nm">' + esc(p.name) +
           (p.note ? '<div style="font-size:12px;color:#c0392b;font-weight:bold">' + esc(p.note) + '</div>' : '') +
-          (qty ? '' : '<div class="tap">タップで追加</div>') + '</div>' +
+          (qty ? (hasOpts ? '<div class="tap">計' + qty + '点（下で組み合わせごとに調整）</div>' : '')
+               : '<div class="tap">タップで' + (hasOpts ? '普通を' : '') + '1つ追加</div>') + '</div>' +
           '<div class="pr">' + yen(p.price) + '<small>' + (p.tax==='ex'?' 税別':' 税込') + '</small></div>' +
           '<div class="qty">' +
-          (qty ? '<button type="button" data-d="-1" data-id="' + esc(p.id) + '" aria-label="減らす">−</button><b>' + qty + '</b>' : '') +
-          '<button type="button" class="plus" data-d="1" data-id="' + esc(p.id) + '" aria-label="増やす">＋</button></div></div>' +
-          optsHtml + '</div>';
+          (qty && !hasOpts ? '<button type="button" data-d="-1" data-id="' + esc(p.id) + '" aria-label="減らす">−</button><b>' + qty + '</b>' : '') +
+          '<button type="button" class="plus" data-d="1" data-id="' + esc(p.id) + '" aria-label="' + (hasOpts ? '普通を1つ増やす' : '増やす') + '">＋</button></div></div>' +
+          varHtml + '</div>';
       }).join('')
       : '<div class="msg">見つかりません。カテゴリーや検索を変えてください。</div>';
     menu.innerHTML = '<div class="shop">' + nav + '<div class="plist">' + itemsHtml + '</div></div>';
@@ -234,24 +294,42 @@ function render(){
   document.getElementById('taxnote').textContent = items.length ? items.reduce(function(a,i){return a+i.qty;},0) + '点' : '';
   document.getElementById('send').disabled = !items.length;
 }
+function productById(id){
+  return products.filter(function(x){return String(x.id) === String(id);})[0] || null;
+}
 document.getElementById('menu').addEventListener('click', function(e){
   var cb = e.target.closest('button[data-cat]');
   if(cb){ activeCat = cb.dataset.cat; render(); return; }
-  var b = e.target.closest('button[data-id]');
-  if(b){
-    var id = b.dataset.id;
-    if(!cart[id]) cart[id] = {qty:0, opts:{}};
-    cart[id].qty = Math.max(0, Math.min(99, cart[id].qty + (+b.dataset.d)));
+  /* 組み合わせごとの行の＋− */
+  var vb = e.target.closest('button[data-vd]');
+  if(vb){
+    var vp = productById(vb.dataset.id); if(!vp) return;
+    var vc = ensureCart(vp.id), line = vc.lines[+vb.dataset.line];
+    if(line) addVariant(vp, line.opts, +vb.dataset.vd);
     render();
     return;
   }
-  /* 商品カードをタップで1つ追加（オプション欄のタップは除く） */
-  if(e.target.closest('.opts')) return;
+  /* 選んだオプションの組み合わせを1つ追加（同じ組み合わせならその行に足す） */
+  var ab = e.target.closest('button[data-addvar]');
+  if(ab){
+    var ap = productById(ab.dataset.addvar); if(!ap) return;
+    addVariant(ap, ensureCart(ap.id).draft, 1);
+    render();
+    return;
+  }
+  var b = e.target.closest('button[data-id]');
+  if(b){
+    var bp = productById(b.dataset.id); if(!bp) return;
+    addVariant(bp, {}, +b.dataset.d); /* ＋は普通（オプションなし）を増やす */
+    render();
+    return;
+  }
+  /* 商品カードをタップで普通を1つ追加（組み合わせ欄のタップは除く） */
+  if(e.target.closest('.variants')) return;
   var card = e.target.closest('[data-add]');
   if(card){
-    var cid = card.dataset.add;
-    if(!cart[cid]) cart[cid] = {qty:0, opts:{}};
-    cart[cid].qty = Math.min(99, cart[cid].qty + 1);
+    var cp = productById(card.dataset.add); if(!cp) return;
+    addVariant(cp, {}, 1);
     render();
   }
 });
@@ -260,12 +338,11 @@ document.getElementById('psearch').addEventListener('input', function(){
   render();
 });
 document.getElementById('menu').addEventListener('change', function(e){
+  /* チェックは「次に追加する組み合わせ」の下書き。既存の行には影響しない */
   var c = e.target.closest('input[data-opt]'); if(!c) return;
-  var id = c.dataset.id;
-  if(!cart[id]) cart[id] = {qty:0, opts:{}};
-  if(c.checked){ cart[id].opts[c.dataset.opt] = true; if(!cart[id].qty) cart[id].qty = 1; }
-  else delete cart[id].opts[c.dataset.opt];
-  render();
+  var cc = ensureCart(c.dataset.id);
+  if(c.checked) cc.draft[c.dataset.opt] = true;
+  else delete cc.draft[c.dataset.opt];
 });
 document.getElementById('tables').addEventListener('click', function(e){
   var b = e.target.closest('button[data-t]'); if(!b) return;
