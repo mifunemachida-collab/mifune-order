@@ -97,6 +97,14 @@ input,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radiu
 .hist .ctime b{font-size:16px;white-space:nowrap}
 .hist .chint{font-size:13px;color:var(--mute);text-align:center;margin:6px 0 0}
 .hist .cmsg{font-size:14px}
+/* キャンセル承認ポップアップ（客側）：承認されたら大きく知らせる */
+.approveOverlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:18px}
+.approvePop{background:#fff;border-radius:18px;border-top:8px solid #14803c;max-width:480px;width:100%;padding:26px 22px 22px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+.approvePop .aicon{width:64px;height:64px;margin:0 auto;border-radius:50%;background:#14803c;color:#fff;font-size:38px;line-height:64px;font-weight:bold}
+.approvePop h3{font-size:26px;margin:12px 0 6px;color:#146c2e;line-height:1.35}
+.approvePop .aitems{background:#eef7ee;border:1px solid #bfe3c6;border-radius:10px;padding:12px 14px;margin:14px 0;text-align:left;font-size:16px;line-height:1.7}
+.approvePop .atime{color:var(--mute);font-size:13px;margin:0 0 14px}
+.approvePopBtn{width:100%;padding:16px;border:0;border-radius:12px;background:#14803c;color:#fff;font-size:18px;font-weight:bold;cursor:pointer}
 footer{text-align:center;color:var(--mute);font-size:12px;margin-top:28px;line-height:1.7}
 </style>
 </head>
@@ -370,6 +378,112 @@ function renderHistory(){
 function saveHistory(hist){
   try{ localStorage.setItem(historyKey(), JSON.stringify(hist.slice(0, 30))); }catch(e){}
 }
+/* キャンセルが承認されたら、客側にもポップアップ＋音で知らせる。
+   音は1回だけ（明るいチャイム＋「キャンセルが承認されました」の声）。
+   ブラウザの決まりで、画面を一度も触っていないと音が出ないことがあるため、
+   触った瞬間に音を解錠しておく。ポップアップ自体は必ず出る。 */
+var approvePopupQueue = [], approvePopupShowing = false;
+var approveAudioCtx = null;
+function unlockApproveSound(){
+  try{
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if(AC){
+      if(!approveAudioCtx) approveAudioCtx = new AC();
+      if(approveAudioCtx.state === 'suspended') approveAudioCtx.resume();
+    }
+  }catch(e){}
+}
+document.addEventListener('pointerdown', unlockApproveSound, {passive:true});
+document.addEventListener('keydown', unlockApproveSound);
+function playApprovedSound(){
+  try{ if(navigator.vibrate) navigator.vibrate([120, 60, 120]); }catch(e){}
+  /* 明るいチャイム（2音・1回だけ） */
+  try{
+    unlockApproveSound();
+    if(approveAudioCtx){
+      var schedule = function(){
+        var t0 = approveAudioCtx.currentTime;
+        [880, 1174.66].forEach(function(freq, i){
+          var osc = approveAudioCtx.createOscillator();
+          var gain = approveAudioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.0001, t0 + i * 0.18);
+          gain.gain.exponentialRampToValueAtTime(0.25, t0 + i * 0.18 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.18 + 0.45);
+          osc.connect(gain); gain.connect(approveAudioCtx.destination);
+          osc.start(t0 + i * 0.18); osc.stop(t0 + i * 0.18 + 0.5);
+        });
+      };
+      if(approveAudioCtx.state === 'suspended' && approveAudioCtx.resume){
+        approveAudioCtx.resume().then(schedule).catch(function(){});
+      } else schedule();
+    }
+  }catch(e){}
+  /* 声：「キャンセルが承認されました」（商品名は言わない） */
+  try{
+    if(window.speechSynthesis && window.SpeechSynthesisUtterance){
+      var speak = function(){
+        var u = new SpeechSynthesisUtterance('キャンセルが承認されました');
+        u.lang = 'ja-JP'; u.rate = 0.95; u.pitch = 1.1; u.volume = 1;
+        try{
+          var voices = window.speechSynthesis.getVoices() || [];
+          var ja = voices.filter(function(v){ return /^ja/i.test(v.lang || ''); })[0];
+          if(ja) u.voice = ja;
+        }catch(e){}
+        window.__approveUtterance = u; /* 読み上げ中に消えないよう保持 */
+        window.speechSynthesis.speak(u);
+      };
+      if(window.speechSynthesis.speaking || window.speechSynthesis.pending){
+        window.speechSynthesis.cancel();
+        setTimeout(speak, 120); /* cancel直後は声が消える端末があるため少し待つ */
+      } else setTimeout(speak, 450); /* チャイムのあとに声 */
+    }
+  }catch(e){}
+}
+function showNextApprovedPopup(){
+  if(approvePopupShowing || !approvePopupQueue.length) return;
+  approvePopupShowing = true;
+  var n = approvePopupQueue.shift();
+  var items = (n.items || []).map(function(i){
+    return '・' + esc(i.name) + (i.opts && i.opts.length ? '（' + esc(i.opts.join('・')) + '）' : '') + ' ×' + i.qty;
+  }).join('<br>');
+  var overlay = document.createElement('div');
+  overlay.className = 'approveOverlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', 'キャンセルが承認されました');
+  var box = document.createElement('div');
+  box.className = 'approvePop';
+  var content = document.createElement('div');
+  content.innerHTML = '<div class="aicon">✓</div>' +
+    '<h3>キャンセルが<br>承認されました</h3>' +
+    '<div>お店がキャンセルを承認しました。</div>' +
+    (items ? '<div class="aitems">' + items + '</div>' : '') +
+    (n.decidedAt ? '<p class="atime">承認時間 ' + esc(fmtDateTime(n.decidedAt)) + '</p>' : '');
+  var btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'approvePopBtn';
+  btn.textContent = '分かりました';
+  var close = function(){
+    try{ if(window.speechSynthesis) window.speechSynthesis.cancel(); }catch(e){}
+    if(overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    approvePopupShowing = false;
+    showNextApprovedPopup();
+  };
+  btn.onclick = close;
+  overlay.addEventListener('keydown', function(e){ if(e.key === 'Escape') close(); });
+  box.appendChild(content);
+  box.appendChild(btn);
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  playApprovedSound();
+  try{ btn.focus(); }catch(e){}
+}
+function queueApprovedPopup(req){
+  approvePopupQueue.push({items: req.items || [], decidedAt: req.decidedAt || ''});
+  showNextApprovedPopup();
+}
 /* POS側で取消・会計・商品削除されたら、客側の履歴も自動で変わる。
    10秒ごと＋画面に戻ったときに、お店へ現在の状態を取りに行く。 */
 var statusSyncing = false, statusRetryT = null;
@@ -399,7 +513,7 @@ function syncHistoryStatus(){
   api(payload).then(function(d){
     statusSyncing = false;
     if(!d.ok || !Array.isArray(d.results)) return;
-    var hist2 = loadHistory(), changed = false;
+    var hist2 = loadHistory(), changed = false, approvedNotices = [];
     d.results.forEach(function(r){
       hist2.forEach(function(h){
         if(String(h.orderId) !== String(r.orderId)) return;
@@ -438,25 +552,43 @@ function syncHistoryStatus(){
                  }))) local = lr;
             });
             if(local){
+              var prevStatus = local.status || 'pending';
               if(sr.id) local.id = sr.id;
               local.status = sr.status || 'pending';
               local.decidedAt = sr.decidedAt || '';
               if(sr.at) local.at = sr.at;
+              if(sr.items && sr.items.length) local.items = sr.items;
+              if(local.status === 'approved' && !local.approvedNotifiedAt){
+                /* 承認待ち→承認済みに変わった時だけポップアップ＋音（1回だけ）。
+                   すでに承認済みだった古い履歴は、開くたびに出ないよう静かに印だけ付ける。 */
+                local.approvedNotifiedAt = new Date().toISOString();
+                if(prevStatus !== 'approved') approvedNotices.push(local);
+              }
             } else if(sr.id || sr.batch){
-              h.cancelRequests.push({id:sr.id || '', type:sr.type, at:sr.at, items:sr.items,
-                status:sr.status || 'pending', decidedAt:sr.decidedAt || '', batch:sr.batch || ''});
+              var newReq = {id:sr.id || '', type:sr.type, at:sr.at, items:sr.items,
+                status:sr.status || 'pending', decidedAt:sr.decidedAt || '', batch:sr.batch || ''};
+              if(newReq.status === 'approved'){
+                newReq.approvedNotifiedAt = new Date().toISOString();
+                /* この端末に無かった承認は、最近（24時間以内）のものだけ知らせる */
+                var decidedMs = newReq.decidedAt ? new Date(newReq.decidedAt).getTime() : NaN;
+                if(!isNaN(decidedMs) && Date.now() - decidedMs < 24 * 60 * 60 * 1000)
+                  approvedNotices.push(newReq);
+              }
+              h.cancelRequests.push(newReq);
             }
           });
         }
         if(JSON.stringify([h.status, h.changed, h.currentItems, h.currentTotal, h.cancelRequests]) !== before) changed = true;
       });
     });
-    if(!changed) return;
+    if(!changed && !approvedNotices.length) return;
     saveHistory(hist2);
     if(historyInteracting()){
       clearTimeout(statusRetryT);
       statusRetryT = setTimeout(function(){ if(!historyInteracting()) renderHistory(); }, 5000);
     } else renderHistory();
+    /* 承認されたら客側にもポップアップ＋音で知らせる */
+    approvedNotices.forEach(queueApprovedPopup);
   }).catch(function(){ statusSyncing = false; });
 }
 setInterval(syncHistoryStatus, 10000);
@@ -514,17 +646,23 @@ document.getElementById('history').addEventListener('click', function(e){
     var hist2 = loadHistory(), h2 = hist2[idx];
     if(h2){
       if(!Array.isArray(h2.cancelRequests)) h2.cancelRequests = [];
-      h2.cancelRequests.push({id:d.requestId || '', type:type, at:new Date().toISOString(), items:items, reason:'',
-        batch:h.batch || '', status:d.status || 'pending', decidedAt:d.decidedAt || ''});
+      var sentReq = {id:d.requestId || '', type:type, at:new Date().toISOString(), items:items, reason:'',
+        batch:h.batch || '', status:d.status || 'pending', decidedAt:d.decidedAt || ''};
+      if(sentReq.status === 'approved') sentReq.approvedNotifiedAt = new Date().toISOString();
+      h2.cancelRequests.push(sentReq);
       saveHistory(hist2);
     }
     Object.keys(cancelCheckMap).forEach(function(k){
       if(k.indexOf(idx + ':') === 0) delete cancelCheckMap[k];
     });
     renderHistory();
-    alert(d.status === 'rejected'
-      ? 'キャンセルは承認されませんでした。\nお店にTELしてください（042-725-3296）。'
-      : 'キャンセル依頼をお店へ送りました。\nお店の承認待ちです。承認がなければ、お店にTELしてください（042-725-3296）。');
+    if(d.status === 'approved'){
+      queueApprovedPopup({items:items, decidedAt:d.decidedAt || ''});
+    } else {
+      alert(d.status === 'rejected'
+        ? 'キャンセルは承認されませんでした。\nお店にTELしてください（042-725-3296）。'
+        : 'キャンセル依頼をお店へ送りました。\nお店の承認待ちです。承認がなければ、お店にTELしてください（042-725-3296）。');
+    }
   }).catch(function(err){
     if(msg) msg.innerHTML = '<p class="err">送信できませんでした（' + esc(err.message) + '）。お電話・FAX（042-725-3296）でご連絡ください。</p>';
     btn.disabled = false;
