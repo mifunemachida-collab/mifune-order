@@ -70,6 +70,12 @@ input,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radiu
 .hist summary::-webkit-details-marker{display:none}
 .hist .histhead{font-weight:bold}
 .hist .htotal{float:right;color:var(--red);font-size:17px}
+.hist .hstatus{font-weight:bold}
+.hist .hstatus.cancelled{color:var(--red)}
+.hist .hstatus.paid{color:#14803c}
+.hist .hstatus.changed{color:#b26a00}
+.hist.cancelled .hitems,.hist.cancelled .htotal,.hist.cancelled .sumtotal{text-decoration:line-through;color:#999}
+.hist .currentbox{background:#fff8ec;border:1px solid #e6c98a;border-radius:8px;padding:8px 10px;margin:8px 0}
 .hist .canceljump{display:block;width:100%;margin:10px 0 2px;padding:14px;border-radius:8px;border:2px solid var(--red);background:var(--red);color:#fff;font-size:16px;font-weight:bold;cursor:pointer}
 .hist .hwhen{color:var(--mute);font-size:12px;font-weight:normal}
 /* キャンセル依頼：注文履歴から全て／一部を依頼できる */
@@ -254,6 +260,12 @@ function renderHistory(){
   el.innerHTML = head + hist.map(function(h, idx){
     var whenLabel = h.when ? '受取希望 ' + fmtDateTime(h.when) : '';
     var orderedLabel = h.orderedAt ? '注文 ' + fmtDateTime(h.orderedAt) : '前回のご注文';
+    /* POS側の状態と同期済み：取消・会計・一部取消（変更）をそのまま出す */
+    var status = h.status || 'open';
+    var statusLabel = status === 'cancelled' ? '取消済み' :
+      status === 'paid' ? '会計済み' :
+      h.changed ? '一部取消・変更済み' : '受付済み';
+    var shownItems = (h.changed && Array.isArray(h.currentItems)) ? h.currentItems : h.items;
     var reqs = Array.isArray(h.cancelRequests) ? h.cancelRequests : [];
     var reqHtml = reqs.map(function(r){
       return '<div class="cdone"><b>' + (r.type === 'all' ? '全てキャンセル依頼' : '一部キャンセル依頼') + 'を送信済み</b>（' +
@@ -269,7 +281,7 @@ function renderHistory(){
     var cancelHtml = '<div class="cancelbox" data-hist="' + idx + '">' +
       '<div class="cttl">キャンセル依頼</div>' + reqHtml +
       '<p class="note">一部だけの場合は、キャンセルしたい商品にチェックして個数を選んでください。</p>' +
-      h.items.map(function(i, ii){
+      shownItems.map(function(i, ii){
         return '<label><input type="checkbox" data-citem="' + ii + '"><span style="flex:1">' +
           esc(i.name) + (i.opts && i.opts.length ? '（' + esc(i.opts.join('・')) + '）' : '') +
           '（注文 ' + i.qty + '個）</span>' +
@@ -279,25 +291,109 @@ function renderHistory(){
       '<button type="button" class="cpart" data-cancel="partial">選んだ商品のキャンセルを依頼する</button>' +
       '<button type="button" class="call" data-cancel="all">この注文を全てキャンセル依頼する</button>' +
       '<div class="cmsg" data-cmsg></div></div>';
-    return '<div class="hist"><div class="histhead">' +
-      esc(orderedLabel) + ' <span class="hwhen">受付済み</span><span class="htotal">' + yen(h.total) + '</span>' +
+    var currentHtml = '';
+    if(status === 'cancelled'){
+      currentHtml = '<div class="cdone"><b>この注文はお店で取り消されました。</b>' +
+        (h.cancelledAt ? '（' + esc(fmtDateTime(h.cancelledAt)) + '）' : '') + '</div>';
+    } else if(h.changed && Array.isArray(h.currentItems)){
+      currentHtml = '<div class="currentbox"><b>現在のお店側の内容（一部取消・変更済み）</b><br>' +
+        h.currentItems.map(function(i){
+          return '・' + esc(i.name) + (i.opts && i.opts.length ? '（' + esc(i.opts.join('・')) + '）' : '') +
+            ' ×' + i.qty + '　' + yen(i.price * i.qty);
+        }).join('<br>') +
+        '<div style="text-align:right;font-weight:bold">現在の合計 <b style="color:var(--red);font-size:20px">' + yen(h.currentTotal) + '</b></div></div>';
+    }
+    var canCancel = status !== 'cancelled' && status !== 'paid';
+    return '<div class="hist' + (status === 'cancelled' ? ' cancelled' : '') + '"><div class="histhead">' +
+      esc(orderedLabel) + ' <span class="hstatus ' + (status === 'cancelled' ? 'cancelled' : status === 'paid' ? 'paid' : h.changed ? 'changed' : '') + '">' + statusLabel + '</span><span class="htotal">' + yen(h.total) + '</span>' +
       (whenLabel ? '<div class="hwhen">' + esc(whenLabel) + (h.staff ? '／担当：' + esc(h.staff) : '') + '</div>' : '') +
       '</div>' +
-      '<button type="button" class="canceljump" data-canceljump="' + idx + '">キャンセル依頼はこちら（全て／一部）</button>' +
-      h.items.map(function(i){
+      (canCancel ? '<button type="button" class="canceljump" data-canceljump="' + idx + '">キャンセル依頼はこちら（全て／一部）</button>' : '') +
+      '<div class="hitems">' + h.items.map(function(i){
         return '・' + esc(i.name) + (i.opts && i.opts.length ? '（' + esc(i.opts.join('・')) + '）' : '') +
           ' ×' + i.qty + '　' + yen(i.price * i.qty);
-      }).join('<br>') +
+      }).join('<br>') + '</div>' +
       '<div class="sumtotal" style="text-align:right;font-weight:bold">合計 <b style="color:var(--red);font-size:20px">' + yen(h.total) + '</b></div>' +
-      cancelHtml +
+      currentHtml +
+      (canCancel ? cancelHtml : reqHtml) +
       '</div>';
   }).join('') +
-  '<p class="note">履歴はこの端末に保存されています（別の端末では見えません）。直近30件まで表示します。<br>キャンセルは「依頼」です。確定はお店からの連絡でご確認ください。お急ぎの場合はお電話・FAX（042-725-3296）でご連絡ください。</p>';
+  '<p class="note">履歴はこの端末に保存されています（別の端末では見えません）。直近30件まで表示します。お店側で取消・会計・変更されると、ここも自動で変わります。<br>キャンセルは「依頼」です。確定はお店からの連絡でご確認ください。お急ぎの場合はお電話・FAX（042-725-3296）でご連絡ください。</p>';
 }
 /* 注文履歴からキャンセル依頼（全て／一部）を送る */
 function saveHistory(hist){
   try{ localStorage.setItem(historyKey(), JSON.stringify(hist.slice(0, 30))); }catch(e){}
 }
+/* POS側で取消・会計・商品削除されたら、客側の履歴も自動で変わる。
+   10秒ごと＋画面に戻ったときに、お店へ現在の状態を取りに行く。 */
+var statusSyncing = false, statusRetryT = null;
+function histSig(items){
+  return (items || []).map(function(i){
+    return [i.name, (i.opts || []).join('・'), i.qty, i.price].join('|');
+  }).sort().join(';');
+}
+function historyInteracting(){
+  var el = document.getElementById('history');
+  if(!el) return false;
+  var a = document.activeElement;
+  if(a && el.contains(a) && /INPUT|TEXTAREA|SELECT|BUTTON/.test(a.tagName)) return true;
+  if(el.querySelector('input[data-citem]:checked')) return true;
+  var typed = false;
+  el.querySelectorAll('textarea[data-creason]').forEach(function(t){ if(t.value.trim()) typed = true; });
+  return typed;
+}
+function syncHistoryStatus(){
+  if(statusSyncing) return;
+  var hist = loadHistory();
+  var targets = hist.filter(function(h){ return h.orderId; });
+  if(!targets.length) return;
+  statusSyncing = true;
+  var payload = {action:'status',
+    orders: targets.map(function(h){ return {orderId:h.orderId, batch:h.batch || ''}; })};
+  if(table) payload.tableId = table.id;
+  else if(FIXED_TABLE) payload.tableId = FIXED_TABLE;
+  api(payload).then(function(d){
+    statusSyncing = false;
+    if(!d.ok || !Array.isArray(d.results)) return;
+    var hist2 = loadHistory(), changed = false;
+    d.results.forEach(function(r){
+      hist2.forEach(function(h){
+        if(String(h.orderId) !== String(r.orderId)) return;
+        if((h.batch || '') !== (r.batch || '')) return;
+        var before = JSON.stringify([h.status, h.changed, h.currentItems, h.currentTotal]);
+        if(!r.found || r.deleted || r.st === 'cancelled'){
+          h.status = 'cancelled';
+          if(r.cancelledAt) h.cancelledAt = r.cancelledAt;
+          delete h.changed; delete h.currentItems; delete h.currentTotal;
+        } else if(h.batch && Array.isArray(r.items) && !r.items.length){
+          h.status = 'cancelled'; /* この注文分だけ全部消えた */
+          delete h.changed; delete h.currentItems; delete h.currentTotal;
+        } else {
+          h.status = r.st === 'paid' ? 'paid' : 'open';
+          if(h.batch && Array.isArray(r.items)){
+            if(histSig(r.items) !== histSig(h.items)){
+              h.changed = true; h.currentItems = r.items; h.currentTotal = r.total;
+            } else {
+              delete h.changed; delete h.currentItems; delete h.currentTotal;
+            }
+          }
+        }
+        if(JSON.stringify([h.status, h.changed, h.currentItems, h.currentTotal]) !== before) changed = true;
+      });
+    });
+    if(!changed) return;
+    saveHistory(hist2);
+    if(historyInteracting()){
+      clearTimeout(statusRetryT);
+      statusRetryT = setTimeout(function(){ if(!historyInteracting()) renderHistory(); }, 5000);
+    } else renderHistory();
+  }).catch(function(){ statusSyncing = false; });
+}
+setInterval(syncHistoryStatus, 10000);
+document.addEventListener('visibilitychange', function(){ if(!document.hidden) syncHistoryStatus(); });
+window.addEventListener('focus', syncHistoryStatus);
+window.addEventListener('pageshow', syncHistoryStatus);
+window.addEventListener('online', syncHistoryStatus);
 document.getElementById('history').addEventListener('click', function(e){
   var jump = e.target.closest('button[data-canceljump]');
   if(jump){
@@ -311,13 +407,14 @@ document.getElementById('history').addEventListener('click', function(e){
   var hist = loadHistory(), h = hist[idx];
   var msg = box.querySelector('[data-cmsg]');
   if(!h){ msg.innerHTML = '<p class="err">注文が見つかりません。再読み込みしてください。</p>'; return; }
+  var srcItems = (h.changed && Array.isArray(h.currentItems)) ? h.currentItems : h.items;
   var items;
   if(type === 'all'){
-    items = h.items.map(function(i){return {id:i.id || '', name:i.name, qty:i.qty, opts:i.opts || [], price:i.price};});
+    items = srcItems.map(function(i){return {id:i.id || '', name:i.name, qty:i.qty, opts:i.opts || [], price:i.price};});
   } else {
     items = [];
     box.querySelectorAll('input[data-citem]:checked').forEach(function(cb){
-      var i = h.items[+cb.dataset.citem]; if(!i) return;
+      var i = srcItems[+cb.dataset.citem]; if(!i) return;
       var qEl = box.querySelector('input[data-cqty="' + cb.dataset.citem + '"]');
       var q = Math.max(1, Math.min(i.qty, parseInt(qEl && qEl.value, 10) || 0));
       items.push({id:i.id || '', name:i.name, qty:q, opts:i.opts || [], price:i.price});
@@ -642,8 +739,13 @@ function api(payload){
           if(payload.action === 'cancel'){
           window.__lastCancelPayload = payload;
           res({ok:true, found:true});
+        } else if(payload.action === 'status'){
+          window.__lastStatusPayload = payload;
+          res(window.__mockStatus || {ok:true, results:(payload.orders || []).map(function(o){
+            return {orderId:o.orderId, batch:o.batch, found:true, st:'open', items:null};
+          })});
         } else {
-          res({ok:true, orderId:'mock-order', total:calcTotal(cartItems())});
+          res({ok:true, orderId:'mock-order', batch:'mock-batch', total:calcTotal(cartItems())});
         }
         }
       }, 150);
@@ -752,12 +854,13 @@ document.getElementById('send').addEventListener('click', function(){
     if(!d.ok) throw new Error(d.error || '送信できませんでした');
     saveProfile();
     /* 先に履歴へ足す（あとだと「前回のご注文」から同じ注文が二重に入る） */
-    addHistory({orderId: d.orderId || '', orderedAt: new Date().toISOString(), when: p.when,
+    addHistory({orderId: d.orderId || '', batch: d.batch || '', status: 'open', orderedAt: new Date().toISOString(), when: p.when,
       items: sentItems, total: d.total, staff: p.staff});
     try{ localStorage.setItem(lastOrderKey(), JSON.stringify({
       items: sentItems, total: d.total, when: p.when, staff: p.staff, phone: p.phone
     })); }catch(e){}
     renderHistory();
+    syncHistoryStatus();
     cart = {}; render(); btn.textContent = '注文する';
     result.innerHTML = '<div class="summary"><b>ご注文を受け付けました。ありがとうございます。</b><br>' +
       sentItems.map(function(i){
@@ -789,6 +892,7 @@ if(FIXED_TABLE){
   if(!localStorage.getItem('mifune-table')) chooseTable(null);
   loadTables();
 }
+syncHistoryStatus();
 </script>
 </body>
 </html>
