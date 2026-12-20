@@ -343,9 +343,7 @@ function renderHistory(){
           (r.decidedAt ? '（' + esc(fmtDateTime(r.decidedAt)) + '）' : '') + '</div>';
       } else if(st === 'rejected'){
         msgHtml += '<div class="cdone rejectedmsg"><b>調理完了のため承認されませんでした。</b>' +
-          (what ? ' ' + esc(what) : '') +
-          '<br>お手数ですが、お店にTELしてください。<br>' +
-          '<a class="tel" href="tel:0427253296">お店にTELする（042-725-3296）</a></div>';
+          (what ? ' ' + esc(what) : '') + '</div>';
       } else if(status !== 'cancelled'){
         msgHtml += '<div class="cdone pendingmsg"><b>キャンセル承認待ちです。</b>' +
           (what ? ' ' + esc(what) : '') +
@@ -449,7 +447,7 @@ function playApprovedSound(kind){
   try{
     if(window.speechSynthesis && window.SpeechSynthesisUtterance){
       var speak = function(){
-        var u = new SpeechSynthesisUtterance(rejected ? '調理完了のため、キャンセルは承認されませんでした。お店にお電話してください' : 'キャンセルが承認されました');
+        var u = new SpeechSynthesisUtterance(rejected ? '調理完了のため承認されませんでした' : 'キャンセルが承認されました');
         u.lang = 'ja-JP'; u.rate = 0.95; u.pitch = rejected ? 0.9 : 1.1; u.volume = 1;
         try{
           var voices = window.speechSynthesis.getVoices() || [];
@@ -485,13 +483,11 @@ function showNextApprovedPopup(){
   var content = document.createElement('div');
   content.innerHTML = '<div class="aicon">' + (rejected ? '!' : '✓') + '</div>' +
     (rejected
-      ? '<h3>調理完了のため<br>承認されませんでした</h3>' +
-        '<div>お手数ですが、お店にTELしてください。</div>'
+      ? '<h3>調理完了のため<br>承認されませんでした</h3>'
       : '<h3>キャンセルが<br>承認されました</h3>' +
         '<div>お店がキャンセルを承認しました。</div>') +
     (items ? '<div class="aitems">' + items + '</div>' : '') +
-    (n.decidedAt ? '<p class="atime">' + (rejected ? 'お店からの回答時間 ' : '承認時間 ') + esc(fmtDateTime(n.decidedAt)) + '</p>' : '') +
-    (rejected ? '<a class="tel" href="tel:0427253296">お店にTELする（042-725-3296）</a>' : '');
+    (n.decidedAt ? '<p class="atime">' + (rejected ? 'お店からの回答時間 ' : '承認時間 ') + esc(fmtDateTime(n.decidedAt)) + '</p>' : '');
   var btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'approvePopBtn';
