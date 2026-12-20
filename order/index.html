@@ -307,7 +307,7 @@ function renderHistory(){
       var checked = canCancel && !locked && !!cancelCheckMap[idx + ':' + ii];
       if(checked) checkedCount++;
       var rqLabel = !rq ? '' : rqSt === 'approved' ? 'キャンセル承認済み ' + fmtDateTime(rq.decidedAt || rq.at)
-        : rqSt === 'rejected' ? 'キャンセルは承認されませんでした ' + fmtDateTime(rq.decidedAt || rq.at)
+        : rqSt === 'rejected' ? '調理完了のため承認されませんでした ' + fmtDateTime(rq.decidedAt || rq.at)
         : 'キャンセル承認待ち ' + fmtDateTime(rq.at);
       return '<div class="hitem' + (checked ? ' checked' : '') + '">' +
         (canCancel
@@ -335,7 +335,7 @@ function renderHistory(){
           (what ? ' ' + esc(what) : '') +
           (r.decidedAt ? '（' + esc(fmtDateTime(r.decidedAt)) + '）' : '') + '</div>';
       } else if(st === 'rejected'){
-        msgHtml += '<div class="cdone rejectedmsg"><b>キャンセルは承認されませんでした。</b>' +
+        msgHtml += '<div class="cdone rejectedmsg"><b>調理完了のため承認されませんでした。</b>' +
           (what ? ' ' + esc(what) : '') +
           '<br>お手数ですが、お店にTELしてください。<br>' +
           '<a class="tel" href="tel:0427253296">お店にTELする（042-725-3296）</a></div>';
@@ -660,7 +660,7 @@ document.getElementById('history').addEventListener('click', function(e){
       queueApprovedPopup({items:items, decidedAt:d.decidedAt || ''});
     } else {
       alert(d.status === 'rejected'
-        ? 'キャンセルは承認されませんでした。\nお店にTELしてください（042-725-3296）。'
+        ? '調理完了のため承認されませんでした。\nお店にTELしてください（042-725-3296）。'
         : 'キャンセル依頼をお店へ送りました。\nお店の承認待ちです。承認がなければ、お店にTELしてください（042-725-3296）。');
     }
   }).catch(function(err){
