@@ -144,8 +144,9 @@ footer{text-align:center;color:var(--mute);font-size:12px;margin-top:28px;line-h
   <label>担当者名<input id="staff" autocomplete="name" placeholder="例：山田"></label>
   <label>電話番号 <span class="req">必須</span><input id="phone" type="tel" autocomplete="tel" placeholder="例：090-0000-0000"></label>
   <label>受取希望日時 <span class="req">必須</span><input id="when" type="datetime-local"></label>
-  <p class="note">お名前・担当者名・電話番号・受取希望時間・備考はこの端末に保存され、次回は自動で入ります（日付はご確認ください）。</p>
-  <label>備考（ご住所など）<textarea id="note" rows="3" placeholder="配達先の住所、ご要望など"></textarea></label>
+  <p class="note">お名前・担当者名・電話番号・受取希望時間・届け先住所・備考はこの端末に保存され、次回は自動で入ります（日付はご確認ください）。</p>
+  <label>届け先住所・場所<input id="address" autocomplete="street-address" placeholder="例：町田市藤の台1-1-51"></label>
+  <label>備考<textarea id="note" rows="3" placeholder="ご要望など"></textarea></label>
   <p class="note">送信後、お店から確認のご連絡をする場合があります。金額はお店側で再計算されます。</p>
   <div id="result"></div>
   <div id="history"></div>
@@ -184,6 +185,7 @@ function saveProfile(){
     var when = document.getElementById('when').value || '';
     localStorage.setItem(profileKey(), JSON.stringify({
       name: document.getElementById('name').value.trim(),
+      address: document.getElementById('address').value.trim(),
       note: document.getElementById('note').value.trim(),
       staff: document.getElementById('staff').value.trim(),
       phone: document.getElementById('phone').value.trim(),
@@ -211,6 +213,7 @@ function restoreProfile(){
   var saved = null;
   try{ saved = JSON.parse(localStorage.getItem(profileKey()) || 'null'); }catch(e){}
   document.getElementById('name').value = saved && saved.name ? saved.name : '';
+  document.getElementById('address').value = saved && saved.address ? saved.address : '';
   document.getElementById('note').value = saved && saved.note ? saved.note : '';
   document.getElementById('staff').value = saved && saved.staff ? saved.staff : '';
   document.getElementById('phone').value = saved && saved.phone ? saved.phone : '';
@@ -1207,6 +1210,7 @@ function loadTables(){
 
 function buildPayload(){
   var staff = document.getElementById('staff').value.trim();
+  var address = document.getElementById('address').value.trim();
   var note = document.getElementById('note').value.trim();
   var p = {
     action: 'order',
@@ -1216,7 +1220,8 @@ function buildPayload(){
     phone: document.getElementById('phone').value.trim(),
     when: document.getElementById('when').value,
     /* 受け口がまだ担当者名を読まなくても届くよう、備考の先頭にも入れる */
-    note: [staff ? '担当：' + staff : '', note].filter(Boolean).join('／'),
+    address: address,
+    note: [staff ? '担当：' + staff : '', address ? '届け先：' + address : '', note].filter(Boolean).join('／'),
     items: cartItems().map(function(i){return {id:i.id, qty:i.qty, opts:i.opts};})
   };
   if(table) p.tableId = table.id;
@@ -1261,7 +1266,7 @@ document.getElementById('send').addEventListener('click', function(){
   });
 });
 
-['name', 'staff', 'phone', 'when', 'note'].forEach(function(id){
+['name', 'staff', 'phone', 'when', 'address', 'note'].forEach(function(id){
   var el = document.getElementById(id);
   el.addEventListener('input', saveProfile);
   el.addEventListener('change', saveProfile);
