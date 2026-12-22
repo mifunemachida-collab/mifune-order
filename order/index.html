@@ -144,7 +144,7 @@ footer{text-align:center;color:var(--mute);font-size:12px;margin-top:28px;line-h
   <label>担当者名<input id="staff" autocomplete="name" placeholder="例：山田"></label>
   <label>電話番号 <span class="req">必須</span><input id="phone" type="tel" autocomplete="tel" placeholder="例：090-0000-0000"></label>
   <label>受取希望日時 <span class="req">必須</span><input id="when" type="datetime-local"></label>
-  <p class="note">担当者名・電話番号・受取希望時間はこの端末に保存され、次回は自動で入ります（日付はご確認ください）。</p>
+  <p class="note">お名前・担当者名・電話番号・受取希望時間・備考はこの端末に保存され、次回は自動で入ります（日付はご確認ください）。</p>
   <label>備考（ご住所など）<textarea id="note" rows="3" placeholder="配達先の住所、ご要望など"></textarea></label>
   <p class="note">送信後、お店から確認のご連絡をする場合があります。金額はお店側で再計算されます。</p>
   <div id="result"></div>
@@ -183,6 +183,8 @@ function saveProfile(){
   try{
     var when = document.getElementById('when').value || '';
     localStorage.setItem(profileKey(), JSON.stringify({
+      name: document.getElementById('name').value.trim(),
+      note: document.getElementById('note').value.trim(),
       staff: document.getElementById('staff').value.trim(),
       phone: document.getElementById('phone').value.trim(),
       when: when,
@@ -208,6 +210,8 @@ function nextWhen(saved){
 function restoreProfile(){
   var saved = null;
   try{ saved = JSON.parse(localStorage.getItem(profileKey()) || 'null'); }catch(e){}
+  document.getElementById('name').value = saved && saved.name ? saved.name : '';
+  document.getElementById('note').value = saved && saved.note ? saved.note : '';
   document.getElementById('staff').value = saved && saved.staff ? saved.staff : '';
   document.getElementById('phone').value = saved && saved.phone ? saved.phone : '';
   document.getElementById('when').value = nextWhen(saved);
@@ -222,18 +226,7 @@ function saveCart(){
 }
 function restoreCart(){
   cart = {};
-  try{
-    var saved = JSON.parse(localStorage.getItem(cartKey()) || 'null');
-    if(saved && typeof saved === 'object'){
-      Object.keys(saved).forEach(function(id){
-        var c = saved[id];
-        if(!c || !Array.isArray(c.lines)) return;
-        var lines = c.lines.filter(function(l){return l && +l.qty > 0;})
-          .map(function(l){return {qty: Math.min(99, +l.qty), opts: (l.opts && typeof l.opts === 'object') ? l.opts : {}};});
-        if(lines.length) cart[id] = {lines: lines, draft: (c.draft && typeof c.draft === 'object') ? c.draft : {}};
-      });
-    }
-  }catch(e){}
+  try{ localStorage.removeItem(cartKey()); }catch(e){}
   showLastOrder();
 }
 /* 注文履歴：前回までの注文内容・合計・日時をこの端末に残し、一覧で見られるようにする。
@@ -1268,7 +1261,7 @@ document.getElementById('send').addEventListener('click', function(){
   });
 });
 
-['staff', 'phone', 'when'].forEach(function(id){
+['name', 'staff', 'phone', 'when', 'note'].forEach(function(id){
   var el = document.getElementById(id);
   el.addEventListener('input', saveProfile);
   el.addEventListener('change', saveProfile);
