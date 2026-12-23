@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>ご注文をLINEで送る｜魚河岸 美舟</title>
+<style>:root{color-scheme:light}body{font:16px/1.7 system-ui,-apple-system,"Hiragino Sans",sans-serif;margin:0;padding:20px 16px 40px;background:#fff;color:#222}main{max-width:34em;margin:auto}h1{font-size:20px;margin:0 0 6px}a.btn{display:block;text-align:center;background:#06813f;color:#fff;font-weight:700;font-size:18px;padding:15px;border-radius:12px;text-decoration:none;margin:14px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.7 inherit;font-family:inherit;border:1px solid #ccc;border-radius:10px;padding:12px;background:#fafafa}</style></head><body><main>
+<h1>ご注文をLINEで送る</h1><div id="ok" hidden><p>下のボタンを押すと、魚河岸 美舟のLINEが開きます。<b>文面はそのままで「送信」を押してください。</b></p><a class="btn" id="go">LINEで送る</a><pre id="t"></pre></div>
+<p id="ng" hidden>ご注文の内容を読み取れませんでした。もう一度QRコードを読み取ってください。</p>
+<p>お困りのときはお電話ください：<a href="tel:0427253296">042-725-3296</a></p></main>
+<script>
+/* 文面は # の後ろに入っているので、サーバーには送られません */
+function show(){var t='';try{var h=location.hash.slice(1).replace(/-/g,'+').replace(/_/g,'/');var b=atob(h);for(var i=0;i+1<b.length;i+=2)t+=String.fromCharCode(b.charCodeAt(i)<<8|b.charCodeAt(i+1))}catch(e){t=''}
+var ok=t.indexOf('【ご注文】')===0;document.getElementById('ok').hidden=!ok;document.getElementById('ng').hidden=ok;if(!ok)return;
+document.getElementById('t').textContent=t;document.getElementById('go').href='https://line.me/R/oaMessage/'+encodeURIComponent('@811ythfh')+'/?'+encodeURIComponent(t)}
+show();addEventListener('hashchange',show);
+</script></body></html>

@@ -302,11 +302,17 @@ function message(r){const s=D.shop||{};
   return [`【ご注文】${s.name||''} ${C.name||''}`.trim(),st.ono?`■受付番号：${st.ono}`:'',`■お名前：${st.name}${st.kana?`（${st.kana}）`:''}`,`■電話：${st.phone}`,st.email?`■メール：${st.email}`:'',`■受取：${st.method==='delivery'?'配送':'店頭引取'} ${md(st.date)} ${st.time||'時間おまかせ'}`,st.timeNote?`■時間の備考：${st.timeNote}`:'',
     `${st.method==='delivery'?'■お届け先：':'■ご住所：'}${st.zip?'〒'+fmtZip(st.zip)+' ':''}${st.address}`, '■ご注文：',...r.items.map(i=>`・${i.m.name}${Object.values(i.cb.opts).length?'［'+Object.values(i.cb.opts).join('・')+'］':''} ×${i.q}`),
     `■見込み合計：${yen(r.tot)}（税込${r.rate?`・${r.why}${Math.round(r.rate*100)}%割引後`:''}）`,st.pay?`■お支払い：${st.pay}`:'',C.containerTax&&st.yoki?`■容器：${st.yoki}（消費税${st.yoki==='回収容器'?10:8}%）`:'',C.kagezen&&st.kage?`■影膳：${st.kage==='必要'?'必要（1膳・無料）':'不要'}`:'',C.rentalNote&&st.bihin?`■備品の貸し出し：${st.bihin}`:'',C.tableFee&&st.table?`■テーブル設置：${st.table}`:'',C.templeFee&&st.tera?(st.tera==='お寺でのご会食'?`■お寺でのご会食：あり（${+st.teraN||0}名様・配膳スタッフ${Math.ceil((+st.teraN||0)/(C.templeUnit||10))}名）`:'■お寺でのご会食：なし'):'',st.note?`■ご要望：${st.note}`:'',`■送信日：${today.slice(0,4)}年${+today.slice(5,7)}月${+today.slice(8,10)}日`,'（注文フォームより送信）'].filter(Boolean).join('\n')}
-/* 注文をお店の受信用スプレッドシートにも届けます（LINEの送信とは別。失敗してもLINEの注文には影響しません） */
-const sentIds=new Set();
-function sendInbox(text){const u=String(D.inbox||'');if(!/^https:\/\/script\.google\.com\//.test(u)||!st.oid||sentIds.has(st.oid))return;sentIds.add(st.oid);
-  const body=JSON.stringify({id:st.oid,text,form:C.name||''});let ok=false;try{ok=navigator.sendBeacon(u,new Blob([body],{type:'text/plain;charset=utf-8'}))}catch(e){}
-  if(!ok){try{fetch(u,{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain;charset=utf-8'},body}).catch(()=>{})}catch(e){}}}
+/* 注文をお店の受信用スプレッドシートにも届けます。受信口の返事（ok＝記録した／dup＝記録済み）を確かめ、届かなければ自動で送り直します。
+   戻り値：届いたら true、届かなければ false（同じ受付番号は受信口側で1件にまとまるので、送り直しても二重になりません） */
+const inboxJobs={};
+function sendInbox(text){const u=String(D.inbox||'');const oid=st.oid;if(!/^https:\/\/script\.google\.com\//.test(u)||!oid)return Promise.resolve(false);if(inboxJobs[oid])return inboxJobs[oid];
+  const body=JSON.stringify({id:oid,text,form:C.name||''});
+  const once_=async()=>{const ac=new AbortController();const t=setTimeout(()=>ac.abort(),15000);try{const r=await fetch(u,{method:'POST',keepalive:true,signal:ac.signal,headers:{'Content-Type':'text/plain;charset=utf-8'},body});const v=(await r.text()).trim();return v==='ok'||v==='dup'}catch(e){return false}finally{clearTimeout(t)}};
+  const job=(async()=>{for(const w of [0,1500,4000]){if(w)await new Promise(r=>setTimeout(r,w));if(await once_())return true}return false})();
+  inboxJobs[oid]=job;job.then(ok=>{if(!ok)delete inboxJobs[oid]});return job}
+const telHtml_=()=>{const s=D.shop||{};return s.tel?`お電話（<a href="tel:${esc(String(s.tel).replace(/[^0-9+]/g,''))}">${esc(s.tel)}</a>${s.telHours?'・'+esc(s.telHours):''}）`:'お電話'};
+/* LINE・コピーなどで送るとき、受付表に届いたかどうかを画面に出します */
+function watchSend(text,el,how){if(el)el.innerHTML='<div class="note">お店の受付表へ送信しています…</div>';return sendInbox(text).then(ok=>{if(el)el.innerHTML=ok?`<div class="info"><b>✅ お店の受付表に届きました。</b><br>${how}でも、そのまま送信してください。</div>`:`<div class="warn"><b>⚠ お店の受付表には届いていません。</b><br>${how}で<b>必ず「送信」</b>を押してください。送れないときは、${telHtml_()}でご注文ください。</div>`;return ok})}
 /* 送信後：お客様用の「ご注文控え」（印刷・スクリーンショット保存） */
 function showKeep(){const k=$('#keepArea');if(!k)return;const h=$('#orderCard h2');if(h)h.textContent='ご注文の控え';
   k.innerHTML=`<div class="info keep"><b>この画面がご注文の控えです。</b>受付番号：<b>${esc(st.ono||'')}</b><br><span class="note">あとで内容を確かめたり、お問い合わせのときにお使いいただけます。スクリーンショットで保存するか、下のボタンで印刷してください。${st.email?'<br>ご注文内容の控えは <b>'+esc(st.email)+'</b> あてにもメールでお届けします。':''}<br>LINE・メールで送信したあと、お店で内容を確認して<b>受付完了のご連絡</b>をお送りし、ご注文が確定します。</span>
@@ -331,14 +337,15 @@ function confirmView(){
     <a class="btn line" id="lineBtn" href="${esc(url)}" target="_blank" rel="noopener">LINEで注文を送る</a>${em?`<a class="btn pri" id="mailBtn" href="${esc(mail)}">メールで注文を送る</a><div class="mail-warn"><b style="color:var(--shu)">メールでご注文の方へ</b><br>メールアプリが開いたら、必ず<b>「送信」</b>を押してください（宛先：${esc(em)}）。<br>お店がメールを受信したら<b>受付完了のご連絡</b>をお送りします。<b>受付完了のご連絡が届くまで、ご注文は確定していません。</b><br>お店から<b>2日以内に連絡がない場合</b>は、お手数ですが確認のご連絡を<b>お電話</b>${s.tel?`（<a href="tel:${esc(String(s.tel).replace(/[^0-9+]/g,''))}">${esc(s.tel)}</a>）`:''}でお願いします。</div>`:''}
     ${id?'':'<div class="note">LINEが開いたら、送り先に「'+esc(s.name||'お店')+'」のトークを選んでください。</div>'}
     <button type="button" class="btn" id="copyBtn">文面をコピーする（LINEが開かない時）</button>
+    <div id="sendStat" role="status"></div>
     <div class="note">LINEやメールが開かない時は、文面をコピーして${em?`LINEのトークか、メール（${esc(em)}）`:'LINEのトーク'}に貼り付けて送ってください。${s.tel?`お電話（<a href="tel:${esc(String(s.tel).replace(/[^0-9+]/g,''))}">${esc(s.tel)}</a>${s.telHours?'・'+esc(s.telHours):''}）${s.fax?`・FAX（${esc(s.fax)}）`:''}でも承ります。`:''}</div>
     <div class="note">見込み合計は目安です。お店からの受付完了のご連絡で金額が確定します。</div>
     <div class="note">いたずら・虚偽のご注文はお断りします。初めてのお客様や大口のご注文は、お店からお電話で内容を確認してから確定する場合があります。</div>
     ${D.cancelText?`<div class="info" style="margin-bottom:8px"><b>変更・キャンセルについて</b><br>${esc(D.cancelText)}</div>`:''}
     <div class="warn">送信後、${D.confirmPhrase?esc(D.confirmPhrase)+'に':''}お店から受付完了のご連絡がない場合は、お手数ですが${D.contactBack?esc(D.contactBack):'お電話またはLINEでお店にご連絡ください。'}</div></section>`;
   box.scrollIntoView({behavior:'smooth',block:'start'});
-  const once=()=>{if(!once.d){once.d=1;markSent();showKeep()}};const lb=$('#lineBtn');if(lb)lb.addEventListener('click',()=>{sendInbox(text);once()});const mb=$('#mailBtn');if(mb)mb.addEventListener('click',()=>{sendInbox(text.replace('（注文フォームより送信）','（注文フォームよりメールで送信）'));once();setTimeout(mailNotice,600)});
-  $('#copyBtn').onclick=async()=>{sendInbox(text);once();try{await navigator.clipboard.writeText(text);$('#copyBtn').textContent='コピーしました。LINEのトークに貼り付けて送ってください'}catch(e){const sel=getSelection(),rg=document.createRange();rg.selectNodeContents($('#msgText'));sel.removeAllRanges();sel.addRange(rg);$('#copyBtn').textContent='文面を選択しました。コピーしてLINEに貼り付けてください'}};
+  const once=()=>{if(!once.d){once.d=1;markSent();showKeep()}};const lb=$('#lineBtn');if(lb)lb.addEventListener('click',()=>{watchSend(text,$('#sendStat'),'LINE');once()});const mb=$('#mailBtn');if(mb)mb.addEventListener('click',()=>{watchSend(text.replace('（注文フォームより送信）','（注文フォームよりメールで送信）'),$('#sendStat'),'メール');once();setTimeout(mailNotice,600)});
+  $('#copyBtn').onclick=async()=>{watchSend(text,$('#sendStat'),'コピーした文面を貼り付けたトーク');once();try{await navigator.clipboard.writeText(text);$('#copyBtn').textContent='コピーしました。LINEのトークに貼り付けて送ってください'}catch(e){const sel=getSelection(),rg=document.createRange();rg.selectNodeContents($('#msgText'));sel.removeAllRanges();sel.addRange(rg);$('#copyBtn').textContent='文面を選択しました。コピーしてLINEに貼り付けてください'}};
 }
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.calm!==undefined){st.calM=+b.dataset.calm;render();return}
   if(b.dataset.d){const k=b.dataset.k;st.qty[k]=Math.max(0,(+st.qty[k]||0)+(+b.dataset.d));const i=document.querySelector(`[data-q="${CSS.escape(k)}"]`);if(i)i.value=st.qty[k]||'';save();updateBar();return}

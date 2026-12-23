@@ -264,11 +264,19 @@ function message(r){const s=D.shop||{};
   return [`【ご注文】${s.name||''} ${C.name||''}`.trim(),st.ono?`■受付番号：${st.ono}`:'',`■お名前：${st.name}${st.kana?`（${st.kana}）`:''}`,`■電話：${st.phone}`,st.email?`■メール：${st.email}`:'',`■受取：${st.method==='delivery'?'配送':'店頭引取'} ${md(st.date)} ${st.time||'時間おまかせ'}`,st.timeNote?`■時間の備考：${st.timeNote}`:'',
     `${st.method==='delivery'?'■お届け先：':'■ご住所：'}${st.zip?'〒'+fmtZip(st.zip)+' ':''}${st.address}`, '■ご注文：',...r.items.map(i=>`・${i.m.name}${Object.values(i.cb.opts).length?'［'+Object.values(i.cb.opts).join('・')+'］':''} ×${i.q}`),
     `■見込み合計：${yen(r.tot)}（税込${r.rate?`・${r.why}${Math.round(r.rate*100)}%割引後`:''}）`,st.pay?`■お支払い：${st.pay}`:'',st.note?`■ご要望：${st.note}`:'',`■送信日：${today.slice(0,4)}年${+today.slice(5,7)}月${+today.slice(8,10)}日`,'（注文フォームより送信）'].filter(Boolean).join('\n')}
-/* 注文をお店の受信用スプレッドシートにも届けます（LINEの送信とは別。失敗してもLINEの注文には影響しません） */
-const sentIds=new Set();
-function sendInbox(text){const u=String(D.inbox||'');if(!/^https:\/\/script\.google\.com\//.test(u)||!st.oid||sentIds.has(st.oid))return;sentIds.add(st.oid);
-  const body=JSON.stringify({id:st.oid,text,form:C.name||''});let ok=false;try{ok=navigator.sendBeacon(u,new Blob([body],{type:'text/plain;charset=utf-8'}))}catch(e){}
-  if(!ok){try{fetch(u,{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain;charset=utf-8'},body}).catch(()=>{})}catch(e){}}}
+/* 注文をお店の受信用スプレッドシートにも届けます。受信口の返事（ok＝記録した／dup＝記録済み）を確かめ、届かなければ自動で送り直します。
+   戻り値：届いたら true、届かなければ false（同じ受付番号は受信口側で1件にまとまるので、送り直しても二重になりません） */
+const inboxJobs={};
+function sendInbox(text){const u=String(D.inbox||'');const oid=st.oid;if(!/^https:\/\/script\.google\.com\//.test(u)||!oid)return Promise.resolve(false);if(inboxJobs[oid])return inboxJobs[oid];
+  const body=JSON.stringify({id:oid,text,form:C.name||''});
+  const once_=async()=>{const ac=new AbortController();const t=setTimeout(()=>ac.abort(),15000);try{const r=await fetch(u,{method:'POST',keepalive:true,signal:ac.signal,headers:{'Content-Type':'text/plain;charset=utf-8'},body});const v=(await r.text()).trim();return v==='ok'||v==='dup'}catch(e){return false}finally{clearTimeout(t)}};
+  const job=(async()=>{for(const w of [0,1500,4000]){if(w)await new Promise(r=>setTimeout(r,w));if(await once_())return true}return false})();
+  inboxJobs[oid]=job;job.then(ok=>{if(!ok)delete inboxJobs[oid]});return job}
+/* 日本語の文面をQRコードに入る長さに詰めます（UTF-16→base64url。line.html で元に戻します） */
+const packText_=t=>{let b='';for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);b+=String.fromCharCode(c>>8,c&255)}return btoa(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const telHtml_=()=>{const s=D.shop||{};return s.tel?`お電話（<a href="tel:${esc(String(s.tel).replace(/[^0-9+]/g,''))}">${esc(s.tel)}</a>${s.telHours?'・'+esc(s.telHours):''}）`:'お電話'};
+/* LINE・コピーなどで送るとき、受付表に届いたかどうかを画面に出します */
+function watchSend(text,el,how){if(el)el.innerHTML='<div class="note">お店の受付表へ送信しています…</div>';return sendInbox(text).then(ok=>{if(el)el.innerHTML=ok?`<div class="info"><b>✅ お店の受付表に届きました。</b><br>${how}でも、そのまま送信してください。</div>`:`<div class="warn"><b>⚠ お店の受付表には届いていません。</b><br>${how}で<b>必ず「送信」</b>を押してください。送れないときは、${telHtml_()}でご注文ください。</div>`;return ok})}
 /* メール送信完了のポップアップ（パソコン・スマホ共通） */
 function showDone(mail){const old=document.getElementById('doneOv');if(old)old.remove();const sh=D.shop||{};
   const ov=document.createElement('div');ov.className='er-ov';ov.id='doneOv';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');
@@ -305,9 +313,10 @@ function confirmView(){
       <label class="f" style="margin-top:8px"><span>メールアドレス<span class="req">必須</span></span><input type="email" id="c_email" autocomplete="email" inputmode="email" placeholder="例：mifune@example.com" value="${esc(st.email||'')}"></label>
       <div class="warn" id="mailErr" hidden></div>
       <button type="button" class="btn pri" id="mailSend" style="width:100%;margin-top:8px">この内容で送信する（メールで連絡）</button></div>
-    ${isPC&&oa?`<div class="info" style="margin-top:10px"><b>② スマホのLINEで送る</b><br><span class="note">ボタンを押すと、ご注文の内容がお店の受付表に届き、QRコードが出ます。スマホのカメラで読み取るとLINEが開きます（受付番号が入っています）。<b>そのままLINEで送信してください。</b>お店からの受付完了のご連絡や、以後のやりとりはLINEでいたします。</span>
+    ${isPC&&oa?`<div class="info" style="margin-top:10px"><b>② スマホのLINEで送る</b><br><span class="note">ボタンを押すと、ご注文の内容をお店に送り、QRコードが出ます。スマホのカメラで読み取ると、ご注文の内容が入ったLINEを開けます。<b>そのままLINEで送信してください。</b>お店からの受付完了のご連絡や、以後のやりとりはLINEでいたします。</span>
       <button type="button" class="btn line" id="qrBtn" style="width:100%;margin-top:8px">ご注文を送って、LINE用のQRコードを出す</button><div id="qrBox" style="text-align:center"></div></div>`:''}
     <button type="button" class="btn" id="copyBtn" style="margin-top:10px">文面をコピーする（パソコン版LINEに貼り付ける方）</button>
+    <div id="sendStat" role="status"></div>
     <div class="note">${s.tel?`お電話（<a href="tel:${esc(String(s.tel).replace(/[^0-9+]/g,''))}">${esc(s.tel)}</a>${s.telHours?'・'+esc(s.telHours):''}）${s.fax?`・FAX（${esc(s.fax)}）`:''}でも承ります。`:''}</div>
     </div>
     <div class="note">見込み合計は目安です。お店からの受付完了のご連絡で金額が確定します。</div>
@@ -315,20 +324,25 @@ function confirmView(){
     ${D.cancelText?`<div class="info" style="margin-bottom:8px"><b>変更・キャンセルについて</b><br>${esc(D.cancelText)}</div>`:''}
     <div class="warn">送信後、${D.confirmPhrase?esc(D.confirmPhrase)+'に':''}お店から受付完了のご連絡がない場合は、お手数ですが${D.contactBack?esc(D.contactBack):'お電話またはLINEでお店にご連絡ください。'}</div></section>`;
   box.scrollIntoView({behavior:'smooth',block:'start'});
-  const once=()=>{if(!once.d){once.d=1;markSent();showKeep()}};const lb=$('#lineBtn');if(lb)lb.addEventListener('click',()=>{sendInbox(text);once()});
+  const once=()=>{if(!once.d){once.d=1;markSent();showKeep()}};const lb=$('#lineBtn');if(lb)lb.addEventListener('click',()=>{watchSend(text,$('#sendStat'),'LINE');once()});
   const okMail=v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
-  const ms=$('#mailSend');if(ms)ms.onclick=()=>{const v=toHalf($('#c_email').value.trim());const er=$('#mailErr');
+  const ms=$('#mailSend');if(ms)ms.onclick=async()=>{const v=toHalf($('#c_email').value.trim());const er=$('#mailErr');
     if(!okMail(v)){er.hidden=false;er.textContent='メールアドレスを正しく入れてください（例：mifune@example.com）';$('#c_email').focus();return}
     st.email=v;save();saveProfile();const ei=$('#i_email');if(ei)ei.value=v;
-    const t2=message(calc()).replace('（注文フォームより送信）','（注文フォームよりメールで送信・メールでの連絡希望）');sendInbox(t2);once();
+    const t2=message(calc()).replace('（注文フォームより送信）','（注文フォームよりメールで送信・メールでの連絡希望）');ms.disabled=true;ms.textContent='送信しています…（この画面のままお待ちください）';er.hidden=true;
+    if(!await sendInbox(t2)){ms.disabled=false;ms.textContent='もう一度送信する';er.hidden=false;er.innerHTML=`<b>⚠ まだお店に届いていません。</b><br>通信の状態を確かめて、もう一度「送信する」を押してください。何度押しても二重の注文にはなりません。<br>届かないときは、${telHtml_()}でご注文ください。`;return}
+    once();
     const mt=s.email?`mailto:${s.email}?subject=${encodeURIComponent(`【ご注文】${C.name||''} ${st.name}様 受付番号${st.ono||''}`)}&body=${encodeURIComponent(t2)}`:'';
     $('#sendArea').innerHTML=`<div class="info"><b>ご注文を送信しました。</b><br>受付番号：<b>${esc(st.ono||'')}</b><br>お店から <b>${esc(v)}</b> あてに、まず「ご注文内容の控え」のメールが自動で届きます。お店で内容を確認したあと、あらためて「受付完了」のメールをお送りします（迷惑メールフォルダもご確認ください）。</div>${mt?`<div class="note" style="margin-top:8px">念のためご自分のメールからも送りたい方は<a href="${esc(mt)}">こちら</a>（メールソフトが開きます）。</div>`:''}`;
     showDone(v)};
-  const qb=$('#qrBtn');if(qb)qb.onclick=()=>{const t2=text.replace('（注文フォームより送信）','（パソコンの注文フォームより送信・LINEで連絡）');sendInbox(t2);once();
-    const short=`【ご注文】${C.name||''}\n受付番号：${st.ono||''}\n${st.name}様\n（注文フォームで送った注文です。詳しい内容はお店に届いています）`;
-    const box2=$('#qrBox');try{box2.innerHTML=`<div style="display:inline-block;background:#fff;padding:8px;border-radius:10px;margin-top:10px">${window.mifuneQrSvg(oa+encodeURIComponent(short),240)}</div><div class="note">スマホのカメラで読み取り、開いたLINEで<b>「送信」</b>を押してください。LINEで送っていただくと、受付完了のご連絡をLINEでお届けできます。</div>`}catch(e){box2.innerHTML='<div class="warn">QRコードを表示できませんでした。①のメールか、お電話でご注文ください。</div>'}
-    qb.textContent='お店の受付表に届きました。下のQRコードからLINEで送信してください';qb.disabled=true};
-  $('#copyBtn').onclick=async()=>{sendInbox(text);once();try{await navigator.clipboard.writeText(text);$('#copyBtn').textContent='コピーしました。LINEのトークに貼り付けて送ってください'}catch(e){const sel=getSelection(),rg=document.createRange();rg.selectNodeContents($('#msgText'));sel.removeAllRanges();sel.addRange(rg);$('#copyBtn').textContent='文面を選択しました。コピーしてLINEに貼り付けてください'}};
+  /* QRコードには注文内容を全部入れます（受付表に届かなくても、LINEの文面だけで注文が分かるように） */
+  const qb=$('#qrBtn');if(qb)qb.onclick=async()=>{const t2=text.replace('（注文フォームより送信）','（パソコンの注文フォームより送信・LINEで連絡）');const box2=$('#qrBox');qb.disabled=true;qb.textContent='送信しています…（この画面のままお待ちください）';
+    let svg='';try{svg=window.mifuneQrSvg(new URL('line.html',location.href).href.split(/[?#]/)[0]+'#'+packText_(t2),340,'L')}catch(e){}
+    const ok=await sendInbox(t2);if(ok)once();
+    const state=ok?'<div class="info" style="text-align:left;margin-top:10px"><b>✅ ご注文がお店の受付表に届きました。</b></div>':`<div class="warn" style="text-align:left;margin-top:10px"><b>⚠ まだお店の受付表に届いていません。</b><br>${svg?'下のQRコードからLINEで<b>必ず「送信」</b>してください（ご注文の内容が全部入っています）。LINEで送れないときは、':''}${telHtml_()}でご注文ください。</div>`;
+    box2.innerHTML=state+(svg?`<div style="display:inline-block;background:#fff;padding:8px;border-radius:10px;margin-top:10px;max-width:100%">${svg}</div><div class="note">スマホのカメラで読み取り、開いた画面の<b>「LINEで送る」</b>を押して、LINEで<b>「送信」</b>を押してください。受付完了のご連絡をLINEでお届けできます。</div>`:'<div class="note">ご注文の内容が長いため、QRコードを表示できませんでした。</div>');
+    qb.textContent=ok?'お店の受付表に届きました':'もう一度送信する';qb.disabled=ok};
+  $('#copyBtn').onclick=async()=>{watchSend(text,$('#sendStat'),'コピーした文面を貼り付けたトーク');once();try{await navigator.clipboard.writeText(text);$('#copyBtn').textContent='コピーしました。LINEのトークに貼り付けて送ってください'}catch(e){const sel=getSelection(),rg=document.createRange();rg.selectNodeContents($('#msgText'));sel.removeAllRanges();sel.addRange(rg);$('#copyBtn').textContent='文面を選択しました。コピーしてLINEに貼り付けてください'}};
 }
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.d){const k=b.dataset.k;st.qty[k]=Math.max(0,(+st.qty[k]||0)+(+b.dataset.d));const i=document.querySelector(`[data-q="${CSS.escape(k)}"]`);if(i)i.value=st.qty[k]||'';save();updateBar();return}
@@ -343,5 +357,5 @@ document.addEventListener('input',e=>{const t=e.target;if(t.dataset.q!==undefine
 render();
 })();
 </script>
-<script src="qr.js"></script>
+<script src="qr.js?v=20261224"></script>
 </body></html>

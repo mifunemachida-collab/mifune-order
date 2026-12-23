@@ -1257,6 +1257,6 @@ module.exports = QRCode;
 
 M["index"]=module.exports;})();
 var QRCode=M.index,EC=M.QRErrorCorrectLevel;
-window.mifuneQrSvg=function(text,px){var q=new QRCode(-1,EC.M);q.addData(text);q.make();var n=q.getModuleCount(),b=4,s=n+b*2,d='';
+window.mifuneQrSvg=function(text,px,ec){var q=new QRCode(-1,EC[ec||'M']);q.addData(text);q.make();var n=q.getModuleCount(),b=4,s=n+b*2,d='';
 for(var r=0;r<n;r++)for(var c=0;c<n;c++)if(q.isDark(r,c))d+='M'+(c+b)+' '+(r+b)+'h1v1h-1z';
 return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+s+' '+s+'" width="'+(px||220)+'" height="'+(px||220)+'" shape-rendering="crispEdges" role="img" aria-label="QRコード"><rect width="'+s+'" height="'+s+'" fill="#fff"/><path d="'+d+'" fill="#000"/></svg>'};})();
