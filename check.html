@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>受信口の通信チェック</title><style>body{font:16px/1.8 system-ui,sans-serif;max-width:34em;margin:2em auto;padding:0 1em}#r{font-size:20px;font-weight:700}</style></head><body>
+<h1 style="font-size:20px">注文フォームの受信口 通信チェック</h1>
+<p>注文としては記録されない確認用の信号を送り、受信口から返事が来るかを調べます。</p><p id="r">確認しています…</p>
+<script>
+/* 「【ご注文】」で始まらない文は受信口が必ず ng と返し、表にもメールにも残りません */
+(async()=>{const el=document.getElementById('r');try{const r=await fetch('https://script.google.com/macros/s/AKfycbzWME-qGWVFP3Xhe5LNiZbl7GSlE5c2klBWcl_qYq8LsRbEXgJsuFwIGXNAheNbz9cy/exec',{method:'POST',keepalive:true,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({text:'check'})});
+const t=(await r.text()).trim();el.textContent=t==='ng'?'✅ 正常です（受信口から返事がありました）':'⚠ 想定外の返事です：'+t.slice(0,80)}catch(e){el.textContent='⚠ 受信口に届きませんでした（'+e.message+'）'}})();
+</script></body></html>
