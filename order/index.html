@@ -1184,6 +1184,7 @@ function loadProducts(){
     if(d.table){ table = d.table; renderSel();
       if(!document.getElementById('name').value)
         document.getElementById('name').value = table.name.replace(/様$/, ''); }
+    if(d.formCat) onlyCat = d.formCat;
     products = filterCat(d.products || []);
     try{localStorage.setItem(ck,JSON.stringify(products))}catch(e){}
     render();
