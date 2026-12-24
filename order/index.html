@@ -1174,14 +1174,17 @@ function loadProducts(){
   if(table) payload.tableId = table.id;
   else if(FIXED_TABLE) payload.tableId = FIXED_TABLE;
   var ck='mifune-products-'+(payload.tableId||'default');
+  /* 新規客は赤メニューのみ、常連（専用フォーム）は通常配達弁当のみ表示 */
+  var onlyCat = payload.tableId ? '通常配達弁当' : '赤メニュー';
+  var filterCat = function(list){return (list||[]).filter(function(p){return p && p.id && p.name && (p.cat||p.sub)===onlyCat;});};
   try{var c=JSON.parse(localStorage.getItem(ck)||'null');
-   if(c&&c.length){products=c;render();}}catch(e){}
+   if(c&&c.length){products=filterCat(c);if(products.length)render();}}catch(e){}
   api(payload).then(function(d){
     if(!d.ok) throw new Error(d.error || '商品を取得できませんでした');
     if(d.table){ table = d.table; renderSel();
       if(!document.getElementById('name').value)
         document.getElementById('name').value = table.name.replace(/様$/, ''); }
-    products = (d.products || []).filter(function(p){return p && p.id && p.name;});
+    products = filterCat(d.products || []);
     try{localStorage.setItem(ck,JSON.stringify(products))}catch(e){}
     render();
   }).catch(function(e){
