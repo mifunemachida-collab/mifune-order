@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>今日の献立｜魚河岸みふね</title>
+<title>日替わり｜魚河岸みふね</title>
 <style>
 body{font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;margin:0;background:#faf6ef;color:#222}
 header{background:#24446a;color:#fff;padding:20px 16px;text-align:center}
@@ -16,7 +16,7 @@ main{max-width:640px;margin:0 auto;padding:16px}
 a.btn{display:block;text-align:center;background:#06c755;color:#fff;font-size:20px;font-weight:700;
 text-decoration:none;border-radius:12px;padding:16px;margin:18px 0}
 </style></head><body>
-<header><h1>今日の献立</h1><p>宅配専門 魚河岸みふね</p></header>
+<header><h1>日替わり</h1><p>宅配専門 魚河岸みふね</p></header>
 <main><div id="list"><p class="note">読み込んでいます…</p></div>
 <a class="btn" href="https://line.me/R/ti/p/@783xptdu">LINEで注文・お問い合わせ</a>
 <p class="note" id="note"></p></main>
@@ -29,6 +29,6 @@ fetch('data.json?t='+Date.now()).then(r=>r.json()).then(d=>{
  document.getElementById('list').innerHTML=days.length?days.map(x=>
   `<div class="card${x.date===iso(today)?' today':''}"><div class="date">${fmt(x.date)} ${x.date===iso(today)?'<span class="badge">今日</span>':''}</div>`+
   `<div class="main">${x.main||''}</div><div class="sub">${x.sub||''}</div></div>`).join('')
-  :'<div class="card"><div class="main">献立は準備中です</div><div class="sub">LINEでお問い合わせください。</div></div>';
+  :'<div class="card"><div class="main">日替わりは準備中です</div><div class="sub">LINEでお問い合わせください。</div></div>';
 }).catch(()=>{document.getElementById('list').innerHTML='<div class="card"><div class="main">読み込めませんでした</div></div>'});
 </script></body></html>
