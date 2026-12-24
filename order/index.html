@@ -1174,8 +1174,8 @@ function loadProducts(){
   if(table) payload.tableId = table.id;
   else if(FIXED_TABLE) payload.tableId = FIXED_TABLE;
   var ck='mifune-products-'+(payload.tableId||'default');
-  /* 新規客は赤メニューのみ、常連（専用フォーム）は通常配達弁当のみ表示 */
-  var onlyCat = payload.tableId ? '通常配達弁当' : '赤メニュー';
+  /* 新規客は店頭看板メニューのみ、常連（専用フォーム）は通常配達弁当のみ表示 */
+  var onlyCat = payload.tableId ? '通常配達弁当' : '店頭看板メニュー';
   var filterCat = function(list){return (list||[]).filter(function(p){return p && p.id && p.name && (p.cat||p.sub)===onlyCat;});};
   try{var c=JSON.parse(localStorage.getItem(ck)||'null');
    if(c&&c.length){products=filterCat(c);if(products.length)render();}}catch(e){}
