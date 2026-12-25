@@ -16,4 +16,19 @@ a.new{background:#b23f28}a.regular{background:#24446a}
 <main>
 <a class="big new" href="../order/?src=line"><div class="t">新規のお客様</div><div class="s">はじめてご注文の方はこちら</div></a>
 <div class="note" style="border:3px solid #b23f28"><b>常連のお客様へ</b><br><b>日替わり弁当をご注文の方は、上の「新規のお客様」ボタンからは注文できません。</b>専用注文フォームのリンクからご注文ください。<br>専用注文フォームをお持ちの方は、そのリンクからご注文ください。リンクが分からない場合は、<a href="https://line.me/R/oaMessage/@783xptdu/?%E5%B0%82%E7%94%A8%E3%83%95%E3%82%A9%E3%83%BC%E3%83%A0%E3%81%8F%E3%81%A0%E3%81%95%E3%81%84">こちらを押してLINEで送ってください</a>。すぐお送りします。</div>
+<div class="note" style="margin-top:16px"><b>会社番号をお持ちの方</b><br>番号を入れると、会社の専用メニューが出ます。<br>
+<input id="code" inputmode="numeric" placeholder="会社番号（4けた）" style="font-size:20px;padding:12px;width:70%;box-sizing:border-box;margin-top:10px">
+<button id="go" style="font-size:18px;padding:12px 18px;background:#24446a;color:#fff;border:0;border-radius:10px">開く</button>
+<div id="msg" style="color:#b23f28;margin-top:8px"></div></div>
+<script>
+document.getElementById('go').onclick=function(){
+ var code=document.getElementById('code').value.trim();
+ document.getElementById('msg').textContent='確認しています…';
+ fetch('https://script.google.com/macros/s/AKfycbzbGCPX9dlPZ_F6Qt3iL6LJWwWWvD2TKkSHrJdH-jDhG_8Yf2a-n9cT7ydtHF6a7nDR8A/exec',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'code',code:code})})
+ .then(function(r){return r.json()}).then(function(d){
+  if(d.ok&&d.table){location.href='../order/?src=line&t='+encodeURIComponent(d.table.id);}
+  else{document.getElementById('msg').textContent='番号が見つかりません。確認してください。';}
+ }).catch(function(){document.getElementById('msg').textContent='つながりませんでした。もう一度押してください。';});
+};
+</script>
 </main></body></html>
