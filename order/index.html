@@ -930,7 +930,7 @@ function renderSel(){
     var b = document.getElementById('changeTbl');
     if(b) b.onclick = backToTables;
   } else {
-    el.innerHTML = '<div class="selbox">新規のお客様向けメニューです</div>';
+    el.innerHTML = '<div class="selbox">新規のお客様向けメニューです。<br><b>日替わり弁当はここには出ません。</b>常連のお客様は専用リンクからご注文ください。</div>';
   }
 }
 function catOf(p){ return p.cat || p.sub || '商品'; }
