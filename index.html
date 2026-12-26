@@ -30,6 +30,7 @@ h2{font-size:16px;margin:0}
 .item .nm{display:flex;justify-content:space-between;gap:8px;font-weight:700}
 .item .nm span{font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .combo{display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:6px 10px;align-items:center}
+.mn{grid-column:1/-1;margin:2px 0 8px}
 .qty{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .qty button{border:0;background:var(--bg);width:38px;height:38px;font-size:18px;font-weight:700;cursor:pointer}
 .qty input{border:0;width:100%;text-align:center;background:var(--surface);font-variant-numeric:tabular-nums}
@@ -187,7 +188,7 @@ function render(){
   $('#app').innerHTML=`<header>${TH.deco?`<div class="hero-deco" aria-hidden="true">${TH.deco}</div>`:''}<div class="shop">${esc(s.name)}${TH.sub2?'　'+esc(TH.sub2):''}</div><h1>${esc(C.name||'ご注文')}<small>ご注文フォーム</small></h1>
     <ul>${C.earlyDeadline&&C.earlyRate&&today<=C.earlyDeadline?`<li>${md(C.earlyDeadline)}までのご注文で${C.earlyRate}%割引</li>`:''}${C.pickupRate?`<li>店頭でのお引き取りは${C.pickupRate}%割引</li>`:''}${C.earlyDeadline&&C.earlyRate&&C.pickupRate&&today<=C.earlyDeadline?`<li class="nb">※割引は重ねられません。${md(C.earlyDeadline)}までのご注文で店頭お引き取りの場合も、割引は${Math.max(C.earlyRate,C.pickupRate)}%です（${C.earlyRate}%＋${C.pickupRate}%＝${C.earlyRate+C.pickupRate}%にはなりません）。</li>`:''}${C.minOrder?`<li>${yen(C.minOrder)}（税込）から承ります</li>`:''}${C.note?`<li>${esc(C.note)}</li>`:''}${D.cancelText?`<li class="cxl"><b>変更・キャンセル：</b>${esc(D.cancelText)}</li>`:''}${s.tel?`<li>お電話（${esc(s.tel)}${s.telHours?'・'+esc(s.telHours):''}）${s.fax?`・FAX（${esc(s.fax)}）`:''}でもご注文いただけます</li>`:''}</ul></header>
   <div class="cols"><div class="col-main">${cats.map(cat=>`<section class="card"><h2>${esc(cat)}</h2>${D.menu.filter(m=>(m.cat||'メニュー')===cat).map(m=>`<div class="item"><div class="nm">${esc(m.name)}<span>${yen(m.price)}/${esc(m.unit||'')}${m.priceMode==='excl'||(!m.priceMode&&T.mode==='excl')?'（税別）':''}</span></div>
-    <div class="combo">${combos(m).map(cb=>`<span class="note">${esc(Object.values(cb.opts).join('・')||'数量')}</span><div class="qty"><button type="button" data-d="-1" data-k="${esc(cb.key)}" aria-label="減らす">−</button><input inputmode="numeric" data-q="${esc(cb.key)}" value="${+st.qty[cb.key]||''}" aria-label="${esc(m.name)} ${esc(Object.values(cb.opts).join('・'))}の数"><button type="button" data-d="1" data-k="${esc(cb.key)}" aria-label="増やす">＋</button></div>`).join('')}</div></div>`).join('')}</section>`).join('')}
+    <div class="combo">${combos(m).map((cb,ci,ca)=>`<span class="note">${esc(Object.values(cb.opts).join('・')||'数量')}</span><div class="qty"><button type="button" data-d="-1" data-k="${esc(cb.key)}" aria-label="減らす">−</button><input inputmode="numeric" data-q="${esc(cb.key)}" value="${+st.qty[cb.key]||''}" aria-label="${esc(m.name)} ${esc(Object.values(cb.opts).join('・'))}の数"><button type="button" data-d="1" data-k="${esc(cb.key)}" aria-label="増やす">＋</button></div>${isMori(cb)&&!(ca[ci+1]&&isMori(ca[ci+1]))?`<label class="f mn"><span>盛り合わせの備考（何人前ずつに分けるか）</span><input type="text" data-mn="${esc(m.id)}" maxlength="100" value="${esc((st.mn||{})[m.id]||'')}" placeholder="例：7人前を4人前と3人前に"></label>`:''}`).join('')}</div></div>`).join('')}</section>`).join('')}
   </div><aside class="col-side"><section class="card"><h2>お受け取り</h2>
     <div class="seg">${(C.deliveryDates||[]).length?`<button type="button" data-m="delivery" class="${st.method==='delivery'?'on':''}">お届け（出前）</button>`:''}${(C.pickupDates||[]).length?`<button type="button" data-m="pickup" class="${st.method==='pickup'?'on':''}">店頭でお引き取り</button>`:''}</div>
     <div><div class="note">日にち<span class="req">必須</span></div><div class="chips">${dates().map(d=>`<button type="button" class="chip ${st.date===d?'on':''}" data-date="${d}">${md(d)}${dayRange(d)?`<small style="display:block;font-size:12px;font-weight:700;color:inherit;opacity:.9">${esc(dayRange(d))}</small>`:''}</button>`).join('')||'<span class="note">お店にご相談ください</span>'}</div></div>
@@ -260,10 +261,13 @@ function showErrs(errs,box){clearMiss_();const ts=errs.map(errTarget_);errs.forE
   ov.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{close();goMiss_(ts[+b.dataset.go]||box)}));
   ov.addEventListener('click',e=>{if(e.target===ov){close();goMiss_(ts.find(Boolean)||box)}})}
 function readInputs(){['name','kana','phone','email','zip','address','note','timeNote'].forEach(k=>{const el=$('#i_'+k);if(el)st[k]=el.value.trim()});save()}
-function message(r){const s=D.shop||{};
+/* 盛り合わせの備考（振り分け人数）。出前帳が読み取る「■ご要望」の先頭に入れて届けます */
+const isMori=cb=>Object.values(cb.opts).includes('盛り合わせ');
+function moriNotes(r){const seen={};return r.items.map(({m})=>{if(seen[m.id])return'';seen[m.id]=1;const v=String((st.mn||{})[m.id]||'').trim();return v?`【${m.name}の分け方】${v}`:''}).filter(Boolean).join(' ')}
+function message(r){const s=D.shop||{};const nt=[moriNotes(r),st.note].filter(Boolean).join(' / ');
   return [`【ご注文】${s.name||''} ${C.name||''}`.trim(),st.ono?`■受付番号：${st.ono}`:'',`■お名前：${st.name}${st.kana?`（${st.kana}）`:''}`,`■電話：${st.phone}`,st.email?`■メール：${st.email}`:'',`■受取：${st.method==='delivery'?'配送':'店頭引取'} ${md(st.date)} ${st.time||'時間おまかせ'}`,st.timeNote?`■時間の備考：${st.timeNote}`:'',
     `${st.method==='delivery'?'■お届け先：':'■ご住所：'}${st.zip?'〒'+fmtZip(st.zip)+' ':''}${st.address}`, '■ご注文：',...r.items.map(i=>`・${i.m.name}${Object.values(i.cb.opts).length?'［'+Object.values(i.cb.opts).join('・')+'］':''} ×${i.q}`),
-    `■見込み合計：${yen(r.tot)}（税込${r.rate?`・${r.why}${Math.round(r.rate*100)}%割引後`:''}）`,st.pay?`■お支払い：${st.pay}`:'',st.note?`■ご要望：${st.note}`:'',`■送信日：${today.slice(0,4)}年${+today.slice(5,7)}月${+today.slice(8,10)}日`,'（注文フォームより送信）'].filter(Boolean).join('\n')}
+    `■見込み合計：${yen(r.tot)}（税込${r.rate?`・${r.why}${Math.round(r.rate*100)}%割引後`:''}）`,st.pay?`■お支払い：${st.pay}`:'',nt?`■ご要望：${nt}`:'',`■送信日：${today.slice(0,4)}年${+today.slice(5,7)}月${+today.slice(8,10)}日`,'（注文フォームより送信）'].filter(Boolean).join('\n')}
 /* 注文をお店の受信用スプレッドシートにも届けます。受信口の返事（ok＝記録した／dup＝記録済み）を確かめ、届かなければ自動で送り直します。
    戻り値：届いたら true、届かなければ false（同じ受付番号は受信口側で1件にまとまるので、送り直しても二重になりません） */
 const inboxJobs={};
@@ -353,7 +357,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   if(b.id==='toConfirm'||b.id==='toConfirm2')confirmView();
   if(b.id==='clearProf')clearProfile();
 });
-document.addEventListener('input',e=>{const t=e.target;if(t.dataset.q!==undefined){st.qty[t.dataset.q]=Math.max(0,parseInt(String(t.value).replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)))||0);save();updateBar()}else if(t.id&&t.id.startsWith('i_'))readInputs()});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset.mn!==undefined){st.mn=st.mn||{};st.mn[t.dataset.mn]=t.value;save();return}if(t.dataset.q!==undefined){st.qty[t.dataset.q]=Math.max(0,parseInt(String(t.value).replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)))||0);save();updateBar()}else if(t.id&&t.id.startsWith('i_'))readInputs()});
 render();
 })();
 </script>
